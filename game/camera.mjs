@@ -1,4 +1,4 @@
-import {readBody,pickPlayer} from "./pose.mjs";
+import {JointTracker,pickPlayer} from "./pose.mjs";
 import {captureHint,captureProfile} from "./avatar.mjs";
 import {makePhotoRig} from "./photo.mjs";
 import {liveFigure} from "./foreground.mjs";
@@ -23,17 +23,21 @@ async function detector(mode,delegate,withMasks=true){
   return PoseLandmarker.createFromOptions(wasm,{runningMode:mode,numPoses:3,outputSegmentationMasks:withMasks,
     minPoseDetectionConfidence:.52,minPosePresenceConfidence:.52,minTrackingConfidence:.52,baseOptions:{...base,delegate}});
 }
-async function loadModel(withMasks) {
+async function loadModel(withMasks,cpuOnly=false) {
   // Serialize mode changes when a camera is reopened during initialization.
   const previous=modelPromise;
   const pending=(async()=>{
     const current=previous && await previous.catch(()=>null);
-    if(!current)return {model:await detector("VIDEO","CPU",withMasks),withMasks};
-    if(current.withMasks!==withMasks)await current.model.setOptions({outputSegmentationMasks:withMasks});
-    return {model:current.model,withMasks};
+    if(current && current.withMasks===withMasks && (!cpuOnly||current.delegate==="CPU"))return current;
+    current?.model.close();
+    if(!withMasks&&!cpuOnly){
+      try{return {model:await detector("VIDEO","GPU",false),withMasks,delegate:"GPU"};}
+      catch{/* Some school PCs have WebGL disabled. */}
+    }
+    return {model:await detector("VIDEO","CPU",withMasks),withMasks,delegate:"CPU"};
   })();
   modelPromise=pending;
-  try{return (await pending).model;}
+  try{return await pending;}
   catch(error){if(modelPromise===pending)modelPromise=null;throw error;}
 }
 function loadPhotoModel(){
@@ -43,6 +47,7 @@ function loadPhotoModel(){
 export class Camera {
   constructor(video) {
     this.video=video;
+    this.tracker=new JointTracker();
     this.token=0;
     this.frame=document.createElement("canvas");
     this.frameContext=this.frame.getContext("2d",{willReadFrequently:true});
@@ -55,6 +60,7 @@ export class Camera {
     this.lastTime=-1;this.frameAt=-Infinity;this.lastAttempt=-Infinity;
     this.frameContext.clearRect(0,0,this.frame.width,this.frame.height);
     this.anchor=null;this.locked=false;this.marks=null;
+    this.tracker.reset();this.recovering=false;this.modelError=null;
     this.resetFigure();
     this.sample={issue:"화면 가운데에서 카메라를 봐 주세요"};
   }
@@ -72,16 +78,17 @@ export class Camera {
     this.stream=stream;this.video.srcObject=stream;
     try {
       await this.video.play();
-      const model=await loadModel(withMasks);
+      const {model,delegate}=await loadModel(withMasks);
       if(token!==this.token)return false;
-      this.model=model;this.active=true;
+      this.model=model;this.delegate=delegate;this.active=true;
       return true;
     } catch(error) {if(token===this.token)this.stop();throw error;}
   }
   read(now) {
-    if(!this.active||this.capturing)return;
+    if(this.modelError)throw this.modelError;
+    if(!this.active||this.capturing||this.recovering)return;
     if(this.stream.getVideoTracks()[0]?.readyState==="ended") throw new Error("카메라 연결이 끊겼어요. 웹캠을 확인하고 다시 연결해 주세요.");
-    if(this.video.readyState<2||this.video.currentTime===this.lastTime||now-this.lastAttempt<52)return;
+    if(this.video.readyState<2||this.video.currentTime===this.lastTime||now-this.lastAttempt<32)return;
     this.lastTime=this.video.currentTime;this.lastAttempt=now;
     // Keep inference bounded while the display uses the original camera resolution.
     const factor=Math.min(1,640/Math.max(this.video.videoWidth,this.video.videoHeight));
@@ -101,19 +108,30 @@ export class Camera {
       color=this.colorFrame;color.getContext("2d").drawImage(this.video,0,0,cw,ch);
     }
     this.frameContext.drawImage(color,0,0,width,height);
-    this.model.detectForVideo(this.frame,this.nextTimestamp(now),result=>{
+    const consume=result=>{
       const selected=pickPlayer(result.landmarks,this.anchor,this.locked);
       this.marks=selected.marks||null;
-      if(!this.marks){this.sample={issue:selected.issue};return;}
+      if(!this.marks){this.tracker.reset();this.sample={issue:selected.issue};return;}
       this.anchor=selected.anchor;
-      this.sample=readBody(this.marks,this.video.videoWidth,this.video.videoHeight);
+      if(selected.changed)this.tracker.reset();
+      this.sample=this.tracker.read(this.marks,this.video.videoWidth,this.video.videoHeight,now);
       this.sample.changedSubject=!!selected.changed;
       if(this.photo){
         const index=result.landmarks.indexOf(this.marks);
         const live=liveFigure(color,this.marks,result.segmentationMasks?.[index],this.photo,this.matteCache);
         if(live)this.figure=live;
       }
-    });
+    };
+    try{this.model.detectForVideo(this.frame,this.nextTimestamp(now),consume);}
+    catch(error){
+      if(this.delegate!=="GPU")throw error;
+      const token=this.token;
+      this.recovering=true;
+      void loadModel(false,true).then(({model,delegate})=>{
+        if(this.token===token){this.model=model;this.delegate=delegate;this.recovering=false;}
+      }).catch(failure=>{if(this.token===token)this.modelError=failure;});
+      return;
+    }
     this.frameAt=now;
     return this.sample;
   }

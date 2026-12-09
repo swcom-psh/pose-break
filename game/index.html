@@ -3,14 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#ebf2f6">
+  <meta name="theme-color" content="#071822">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <title>포즈 돌파! · 축제 아케이드</title>
 </head>
 <body>
-  <img id="winter-harbor" hidden alt="" src="assets/winter-harbor.webp">
-  <img id="gate-surface" hidden alt="" src="assets/padded-gate.webp">
+  <img id="winter-harbor" alt="" src="assets/winter-harbor.webp">
   <img id="player-art" hidden alt="" src="assets/winter-player.webp">
   <section id="boot-message" role="status">
     <h2>포즈 돌파!</h2><p>게임을 여는 중입니다.</p>
@@ -27,8 +26,8 @@
     <section id="home" class="screen" aria-labelledby="game-title">
       <div class="intro">
         <p class="edition">1월 축제 · 겨울 바다 무대</p>
-        <h1 id="game-title">포즈 돌파!</h1>
-        <p class="pitch">다가오는 벽에 몸을 맞춰 보세요.</p>
+        <h1 id="game-title">포즈 <em>돌파!</em></h1>
+        <p class="pitch">벽이 닿기 전에 그림과 같은 자세를 만드세요.</p>
         <div id="home-difficulty">
           <fieldset id="difficulty" class="difficulty"><legend>난이도</legend>
             <div id="difficulty-options"></div><p id="difficulty-hint" aria-live="polite"></p>
@@ -40,7 +39,7 @@
             </select>
           </label>
         </div>
-        <div class="home-actions"><button id="start" class="primary">게임 시작</button><button id="demo" class="secondary">시범 보기</button></div>
+        <div class="home-actions"><button id="start" class="primary">게임 시작 <span aria-hidden="true">↗</span></button><button id="demo" class="secondary">▷ 시범 보기</button></div>
         <p class="spec">1인 플레이 · 연습 후 5개의 벽에 도전</p>
       </div>
       <div class="home-stage"><canvas id="poster" aria-label="겨울 부두 위에서 포즈 벽에 도전하는 자동 시범"></canvas>
@@ -51,7 +50,7 @@
       <div class="sheet setup-sheet">
         <div class="sheet-title"><span class="ticket">플레이 준비</span><h2 id="setup-title">내 캐릭터 만들기</h2></div>
         <div class="setup-grid">
-          <div class="scope" id="setup-cam"><video id="webcam" aria-label="실시간 거울 카메라" autoplay playsinline muted></video><canvas id="capture-still" hidden aria-label="이번 참가자의 전신 촬영 장면"></canvas></div>
+          <div class="scope" id="setup-cam"><video id="webcam" aria-label="실시간 거울 카메라" autoplay playsinline muted></video><canvas class="tracking-overlay" id="setup-joints" aria-hidden="true"></canvas><canvas id="capture-still" hidden aria-label="이번 참가자의 전신 촬영 장면"></canvas></div>
           <div class="setup-info">
             <canvas id="portrait" hidden aria-label="내 캐릭터 미리보기"></canvas>
             <strong id="ready-status" role="status">카메라 준비 중…</strong>
@@ -67,18 +66,18 @@
     <section id="play" class="screen play-screen" hidden>
       <canvas id="stage" aria-label="겨울 부두를 따라 차례로 다가오는 포즈 벽"></canvas>
       <div class="hud-leading"><div class="round-strip"><strong id="round-label"></strong><span id="mode-label"></span></div>
-        <b id="pose-name" class="wall-name"></b><small id="head-cue" hidden></small></div>
+        <b id="pose-name" class="wall-name"></b><canvas id="goal-preview" aria-label="따라 할 자세"></canvas><small id="head-cue" hidden></small></div>
       <div class="hud-trailing"><div id="clock" class="clock"></div><span id="score"></span></div>
       <div id="upcoming" class="upcoming" hidden><span>다음 벽</span><ol id="next-walls"></ol></div>
       <div id="verdict" class="verdict" hidden><strong id="verdict-title"></strong><small id="verdict-note"></small></div>
       <div id="lost" class="lost" hidden>위치 확인 중 · 시간 멈춤</div>
       <div class="play-bottom"><div class="live-hint"><b id="feedback" aria-live="polite"></b>
         <div class="hold"><span>포즈 유지</span><div class="meter"><i id="meter"></i></div></div></div>
-        <div class="play-controls"><details id="assist"><summary>자세 확인</summary><div class="assist-panel">
+        <div class="play-controls"><details id="assist"><summary>자세 비교</summary><div class="assist-panel">
           <section><b>포즈 맞추기</b><div class="compare-box"><canvas id="target" aria-label="목표 자세와 내 자세 비교"></canvas></div>
             <div class="legend"><span>● 목표</span><span>● 내 자세</span></div></section>
-          <section><b>내 웹캠</b><div class="cam-box" id="play-cam"><span id="demo-camera" hidden>자동 시범 · 웹캠 꺼짐</span></div></section>
-        </div></details><button id="pause" class="tool">일시 정지</button></div>
+          <section><b>내 웹캠</b><div class="cam-box" id="play-cam"><span id="demo-camera" hidden>자동 시범 · 웹캠 꺼짐</span><canvas class="tracking-overlay" id="play-joints" aria-hidden="true"></canvas></div></section>
+        </div></details><button id="play-fullscreen" class="tool">전체 화면</button><button id="pause" class="tool">일시 정지</button></div>
       </div>
     </section>
     <section id="result" class="screen panel-screen" hidden>

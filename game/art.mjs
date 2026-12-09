@@ -10,18 +10,13 @@ function context(canvas){
   if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph}
   const c=canvas.getContext("2d");c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);return {c,w,h};
 }
-// Measured along the centre of the curved jetty in the background plate.
-const jetty=[[.243,.755],[.265,.85],[.287,.879],[.315,.846],[.35,.73],[.40,.55],[.47,.427],[.55,.361],[.63,.337],[.72,.337],[.84,.356],[.94,.392],[1,.416]];
-function centreOnJetty(y){
-  let i=1;
-  while(i<jetty.length-1 && y>jetty[i][0])i++;
-  const [a,x]=jetty[i-1],[b,z]=jetty[i];
-  return lerp(x,z,clamp((y-a)/(b-a)));
-}
 function winterStage(c,w,h){
   const image=document.getElementById("winter-harbor");
-  if(image?.naturalWidth)c.drawImage(image,0,0,w,h);
-  else{c.fillStyle="#cadbe3";c.fillRect(0,0,w,h);}
+  if(image?.naturalWidth){
+    const scale=Math.max(w/image.naturalWidth,h/image.naturalHeight);
+    const iw=image.naturalWidth*scale,ih=image.naturalHeight*scale;
+    c.drawImage(image,(w-iw)*.58,(h-ih)*.50,iw,ih);
+  }else{c.fillStyle="#11283b";c.fillRect(0,0,w,h);}
 }
 function burst(c,x,y,scale,q){
  if(q<0||q>1)return;
@@ -33,8 +28,7 @@ const goals=new Map(walls.map(w=>[w.id,template(w.id)])),rest=template("rest");
 const gates=new WeakMap();
 function panel(profile,id){
   if(!gates.has(profile))gates.set(profile,new Map());
-  const surface=document.getElementById("gate-surface");
-  const ready=Boolean(surface?.naturalWidth && document.getElementById("player-art")?.naturalWidth);
+  const ready=Boolean(document.getElementById("player-art")?.naturalWidth);
   const cache=gates.get(profile),saved=cache.get(id);
   if(saved && saved.ready===ready)return saved;
   const legs=profile.photo?.legs||profile.legs,margin=profile.photo?.margin||13;
@@ -45,16 +39,33 @@ function panel(profile,id){
   const left=-half-6,upper=top-4,width=2*half+12,height=bottom-upper+3;
   const d=2.5,canvas=document.createElement("canvas");canvas.width=Math.ceil(width*d);canvas.height=Math.ceil(height*d);
   const c=canvas.getContext("2d");c.setTransform(d,0,0,d,-left*d,-upper*d);
-  if(surface?.naturalWidth)c.drawImage(surface,left,upper,width,height);
-  else{
-    c.fillStyle="#da5f41";c.beginPath();c.roundRect(left,upper,width,height,7);c.fill();
+  // Chamfered race gate. The seams, edge lamps and aperture share one surface.
+  const bevel=5,rt=left+width,bt=upper+height;
+  c.beginPath();c.moveTo(left+bevel,upper);c.lineTo(rt-bevel,upper);c.lineTo(rt,upper+bevel);
+  c.lineTo(rt,bt);c.lineTo(left,bt);c.lineTo(left,upper+bevel);c.closePath();c.clip();
+  const coating=c.createLinearGradient(left,upper,rt,bt);
+  coating.addColorStop(0,"#5293a2c9");coating.addColorStop(.32,"#245569b5");coating.addColorStop(1,"#153649cc");
+  c.fillStyle=coating;c.fillRect(left,upper,width,height);
+  c.fillStyle="#cefff010";c.beginPath();c.moveTo(left,upper);c.lineTo(left+width*.63,upper);
+  c.lineTo(left+width*.34,bt);c.lineTo(left,bt);c.fill();
+  c.lineWidth=.24;c.strokeStyle="#a2e6ed38";
+  for(let i=12;i<width;i+=12){c.beginPath();c.moveTo(left+i,upper);c.lineTo(left+i,bt);c.stroke();}
+  for(let i=12;i<height;i+=12){c.beginPath();c.moveTo(left,upper+i);c.lineTo(rt,upper+i);c.stroke();}
+  c.strokeStyle="#102f41";c.lineWidth=4;c.strokeRect(left+1,upper+1,width-2,height-2);
+  c.strokeStyle="#82e5cf";c.lineWidth=.85;c.strokeRect(left+2.5,upper+2.5,width-5,height-5);
+  c.fillStyle="#a5c6c8";
+  for(let x=left+8;x<rt-6;x+=6)c.fillRect(x,bt-2.5,.5,1.4);
+  c.fillStyle="#ffa15d";
+  for(const edge of [left+2,rt-5]){
+    c.fillRect(edge,upper+11,3,20);c.fillRect(edge,bt-28,3,19);
   }
+  c.fillStyle="#b5fff0";c.fillRect(-16,upper+1,32,1.5);
   const mask=document.createElement("canvas");mask.width=canvas.width;mask.height=canvas.height;
-  const g=mask.getContext("2d");g.setTransform(d,0,0,d,-left*d,-upper*d);drawAvatar(g,profile,body,"#873d30");
+  const g=mask.getContext("2d");g.setTransform(d,0,0,d,-left*d,-upper*d);drawAvatar(g,profile,body,"#a6ffdf");
   c.resetTransform();
   // The same avatar forms the hole, with a little clearance around each limb.
   for(const radius of [4,2.4]){
-    c.globalCompositeOperation=radius===4?"source-atop":"destination-out";
+    c.globalCompositeOperation=radius===4?"source-over":"destination-out";
     for(let i=0;i<12;i++){const a=i*Math.PI/6;c.drawImage(mask,Math.cos(a)*radius*d,Math.sin(a)*radius*d)}
     c.drawImage(mask,0,0);
   }
@@ -80,19 +91,25 @@ function rings(c,x,y,u,profile,body,check,headRequired,live){
 }
 function depthAt(seconds){
   const t=Math.max(0,seconds);
-  return 1/(1+.24*t+.068*t*t);
+  return 1/(1+.20*t+.055*t*t);
 }
 export function wallDepth(progress){return depthAt((1-clamp(progress))*4);}
-export function stage(canvas,{profile,wall,body,live,check,progress,line:queue,outcome,after}){
+export function stage(canvas,{profile,wall,body,live,check,progress,line:queue,outcome,after,showcase=false}){
   const box=context(canvas);if(!box)return;const {c,w,h}=box;
   winterStage(c,w,h);
-  const base=.907,nearX=centreOnJetty(base)*w;
-  const unit=Math.min(h*.0041,w*.00325);
+  const tall=w/h<.82;
+  const base=showcase&&tall?.63:tall?.84:.93;
+  const sidePoster=showcase && w/h>1.45;
+  const nearX=w*(sidePoster?.71:.50);
+  const farX=w*(sidePoster?.83:.69);
+  const unit=Math.min(h*(showcase&&tall?.0035:.00515),w*.0056);
   const line=queue||[{wall,remaining:(1-clamp(progress))*4}];
   function paintWall(gate,depth,alpha=1){
     const prop=panel(profile,gate.wall.id);
-    const y=.243+(base-.243)*depth,x=centreOnJetty(y)*w;
-    const size=unit*Math.pow(depth,.64);
+    const y=lerp(.46,base,depth);
+    // The harbor boardwalk bends left before reaching the near end.
+    const x=lerp(farX,nearX,depth)-w*(sidePoster?.045:.12)*Math.sin(Math.PI*depth);
+    const size=unit*Math.pow(depth,.82);
     c.save();c.globalAlpha=alpha;
     ellipse(c,x+size*7,y*h+size*4,prop.width*size*.49,size*3.5,"rgba(23,42,57,.25)");
     c.drawImage(prop.canvas,x+prop.left*size,y*h+prop.upper*size,prop.width*size,prop.height*size);
@@ -135,15 +152,53 @@ export function comparison(canvas,profile,wall,body,check,live){
     rings(c,x,y,u,profile,body,check,wall.tilt!==undefined,live);
   }
 }
+export function mirrorJoints(canvas,sample,video,check){
+  const box=context(canvas);if(!box||!sample?.raw||!video.videoWidth)return;
+  const {c,w,h}=box;
+  const scale=Math.min(w/video.videoWidth,h/video.videoHeight);
+  c.save();
+  c.translate((w-video.videoWidth*scale)/2,(h-video.videoHeight*scale)/2);
+  c.scale(scale,scale);c.lineJoin="round";c.lineCap="round";
+  for(const s of ["l","r"]){
+    const joints=["s","e","w"].map(k=>sample.raw[s+k]);
+    c.strokeStyle=check?.bad.includes(s)?"#ffad75":"#85ffd3";
+    c.beginPath();joints.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));
+    c.lineWidth=2.2/scale;c.stroke();
+    for(const p of joints){
+      c.beginPath();c.arc(p.x,p.y,4.1/scale,0,2*Math.PI);c.fillStyle="#112936";c.fill();c.stroke();
+    }
+  }
+  c.restore();
+}
 export function portrait(canvas,profile,body=rest){
   const box=context(canvas);if(!box)return;const {c,w,h}=box,u=Math.min(w/220,h/(profile===demoProfile?192:166));
   ellipse(c,w/2,h*.92,u*40,u*4,"#a7d8c8");
   if(profile.photo){c.save();c.translate(w/2,h*.91);c.scale(u,u);drawParticipant(c,profile.photo);c.restore();}
   else actor(c,w/2,h*.91,u,profile,body);
 }
+// Fixed-size, high-contrast cue stays legible even while the physical gate is distant.
+export function goalPreview(canvas,wall){
+  const box=context(canvas);if(!box)return;
+  const {c,w,h}=box,b=goals.get(wall.id);
+  const u=Math.min(w/1.9,h/1.39);
+  c.translate(w/2,h*.70);c.scale(u,u);c.lineCap="round";c.lineJoin="round";
+  function limb(points,color,width){
+    c.beginPath();points.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));
+    c.lineWidth=width;c.strokeStyle=color;c.stroke();
+  }
+  for(const side of ["l","r"]){
+    const s=b[side+"s"],e=b[side+"e"],hand=b[side+"w"],hip=b[side+"b"],k=side==="l"?-1:1;
+    limb([hip,{x:k*.19,y:.15},{x:k*.23,y:.32}],"#ace4de",.062);
+    limb([s,e,hand],"#71ffd2",.071);ellipse(c,hand.x,hand.y,.045,.045,"#fff2d1");
+  }
+  c.fillStyle="#c0f3eb";c.beginPath();c.moveTo(b.ls.x,b.ls.y);c.lineTo(b.rs.x,b.rs.y);
+  c.lineTo(b.rb.x,b.rb.y);c.lineTo(b.lb.x,b.lb.y);c.closePath();c.fill();
+  c.save();c.translate(b.head.x,b.head.y+.057);c.rotate((wall.tilt||0)*Math.PI/180);
+  ellipse(c,0,0,.098,.122,"#f1fff9");limb([{x:-.052,y:-.018},{x:.055,y:-.018}],"#298579",.021);c.restore();
+}
 export function poster(canvas,t){
   const index=Math.floor(t/4)%walls.length,wall=walls[index],p=t%4/4;
   const body=blend(rest,goals.get(wall.id),clamp(p*2.8));
   const line=[{wall,remaining:2.6*(1-p)},{wall:walls[(index+1)%walls.length],remaining:5.5-2.6*p}];
-  stage(canvas,{profile:demoProfile,wall,body,check:null,line,outcome:null,after:0});return index;
+  stage(canvas,{profile:demoProfile,wall,body,check:null,line,outcome:null,after:0,showcase:true});return index;
 }

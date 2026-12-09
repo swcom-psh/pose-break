@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {walls,template,judge,readBody,playerGuide,pickPlayer,headRoll,framingHint} from "../game/pose.mjs";
+import {walls,template,judge,readBody,playerGuide,pickPlayer,headRoll,framingHint,JointTracker,PoseHold} from "../game/pose.mjs";
 import {wallDepth} from "../game/art.mjs";
 import {avatarJoints,captureProfile,captureHint,demoProfile} from "../game/avatar.mjs";
 import {photoJoints,easePhotoBody} from "../game/photo.mjs";
@@ -27,6 +27,40 @@ function landmarks(id, {zoom=180,cx=320,cy=230,armScale=1}={}) {
   return pts;
 }
 function near(a,b){assert.ok(Math.abs(a-b)<1e-6,`${a} differs from ${b}`);}
+test("small wrist jitter is damped while a raised arm tracks on its first observed frame",()=>{
+  const tracker=new JointTracker(),start=landmarks("t");
+  tracker.read(start,640,360,0);
+  const before=start[15].x;
+  start[15].x+=.002;
+  const stable=tracker.read(start,640,360,35);
+  assert.ok(stable.raw.lw.x>(1-start[15].x)*640 && stable.raw.lw.x<(1-before)*640);
+  const raised=landmarks("cheer"),next=tracker.read(raised,640,360,70);
+  near(next.raw.lw.y,raised[15].y*360);assert.equal(judge(next.body,"cheer").ok,true);
+});
+test("a hidden wrist is drawable briefly, without turning it into a measurement",()=>{
+  const tracker=new JointTracker(),p=landmarks("goal");
+  tracker.read(p,640,360,0);p[15].visibility=.1;
+  const brief=tracker.read(p,640,360,110);assert.ok(brief.body);assert.ok(brief.estimated);
+  assert.ok(tracker.read(p,640,360,220).issue);
+  tracker.reset();assert.ok(tracker.read(p,640,360,230).issue);
+});
+test("hold survives one missed wrist without scoring the missing interval",()=>{
+  const hold=new PoseHold();
+  for(const ms of [0,80,160,240])hold.update(true,ms);
+  hold.update(false,300);hold.update(true,365);near(hold.seconds,.24);
+  hold.update(true,465);assert.equal(hold.locked,false);
+  hold.update(true,565);assert.equal(hold.locked,true);
+  hold.update(false,620);assert.equal(hold.locked,true);
+  hold.reset();for(const ms of [0,100,200])hold.update(true,ms);
+  hold.update(false,300);hold.update(true,550);near(hold.seconds,0);
+  hold.update(true,1000);near(hold.seconds,0);
+});
+test("a bent elbow can still place the hand correctly, while opposite gestures fail",()=>{
+  const b=template("t");
+  b.le={x:b.ls.x-.31*Math.cos(Math.PI/6),y:b.ls.y+.31*Math.sin(Math.PI/6)};
+  assert.equal(judge(b,"t").ok,true);
+  assert.equal(judge(template("goal"),"t").ok,false);
+});
 test("photographed elbows stay attached and the original limb lengths survive every target pose",()=>{
   const photo={arms:[[[-16,-101],[-39,-97],[-62,-96]],[[16,-103],[38,-99],[65,-96]]],restRoll:0};
   for(const wall of walls){

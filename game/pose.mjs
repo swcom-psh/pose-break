@@ -158,6 +158,48 @@ export function readBody(marks,width,height){
   const body=Object.fromEntries(Object.entries(raw).map(([k,p])=>[k,point((p.x-cx)/pixelsPerUnit,(p.y-cy)/pixelsPerUnit-.34)]));
   return {raw,body,cx,cy,pixelsPerUnit};
 }
+
+// Preserve small movements while suppressing idle jitter. Predictions are for
+// drawing only. Keep the time of the last measurement per joint, not per frame.
+export class JointTracker{
+  constructor(){this.reset();}
+  reset(){this.history=[];}
+  read(marks,width,height,now){
+    const span=Math.max(.04,marks[11].x-marks[12].x);
+    const filtered=marks.slice();
+    let estimated=false;
+    for(const i of [0,2,5,7,8,11,12,13,14,15,16,19,20]){
+      const p=marks[i],last=this.history[i],age=last?now-last.time:Infinity;
+      const travel=p&&last?Math.hypot(p.x-last.x,(p.y-last.y)*height/width)/span:Infinity;
+      const inFrame=p&&p.x>.005&&p.x<.995&&p.y>.005&&p.y<.995;
+      if(visible(p)||(inFrame&&age<=160&&p.visibility>=.35&&travel<.22)){
+        const tau=travel>.16?0:50*(1-travel/.16);
+        const a=age>240||tau<=0?1:1-Math.exp(-age/Math.max(1,tau));
+        const x=last?last.x+(p.x-last.x)*a:p.x,y=last?last.y+(p.y-last.y)*a:p.y;
+        this.history[i]={x,y,time:now};filtered[i]={...p,x,y,visibility:Math.max(.48,p.visibility??1)};
+      }else if(i>=13&&i<=16&&age<205){
+        filtered[i]={x:last.x,y:last.y,visibility:.48};estimated=true;
+      }
+    }
+    return {...readBody(filtered,width,height),estimated};
+  }
+}
+
+export class PoseHold{
+  constructor(){this.reset();}
+  reset(){this.seconds=0;this.locked=false;this.last=null;this.lastGood=null;this.previousGood=false;}
+  update(ok,now){
+    if(this.locked)return;
+    const gap=this.last===null?Infinity:now-this.last;
+    if(gap>420 || (!this.previousGood && now-this.lastGood>230))this.seconds=0;
+    if(ok){
+      if(this.previousGood&&gap<=420)this.seconds+=Math.min(gap,180)/1000;
+      this.lastGood=now;
+    }else if(now-this.lastGood>230)this.seconds=0;
+    this.previousGood=ok;this.last=now;
+    this.locked=this.seconds>=.4;
+  }
+}
 export function playerGuide(sample,id){
   return {cx:sample.cx,cy:sample.cy,pixelsPerUnit:sample.pixelsPerUnit,actual:sample.body,goal:goalFrom(sample.body,id)};
 }
@@ -177,13 +219,29 @@ export function judge(body,id){
   const pose=poses.get(id),bad=[];
   for(const [i,s] of sides.entries()){
     const upper=direction(body[s+"s"],body[s+"e"]),lower=direction(body[s+"e"],body[s+"w"]);
-    if(angleError(upper,pose.arms[i][0])>28||angleError(lower,pose.arms[i][1])>26)bad.push(s);
+    const upperError=angleError(upper,pose.arms[i][0]),lowerError=angleError(lower,pose.arms[i][1]);
+    const shoulder=body[s+"s"],elbow=body[s+"e"],wrist=body[s+"w"];
+    const upperLen=distance(shoulder,elbow),foreLen=distance(elbow,wrist);
+    const targetElbow=extend(shoulder,pose.arms[i][0],upperLen);
+    const targetHand=extend(targetElbow,pose.arms[i][1],foreLen);
+    const closeHand=distance(wrist,targetHand)<(upperLen+foreLen)*.24;
+    if(!((upperError<=28 && lowerError<=26) || (closeHand && upperError<=39 && lowerError<=41)))bad.push(s);
   }
   const roll=headRoll(body);
   const head=pose.tilt!==undefined && (roll===null||angleError(roll,pose.tilt)>13);
   let hint="좋아요! 그대로 유지하세요";
   if(head)hint=roll===null ? "눈과 귀가 보이게 정면을 봐 주세요" : "고개를 화면 "+(pose.tilt<0?"왼쪽":"오른쪽")+"으로 살짝 기울여요";
-  if(bad.length===1)hint="화면 "+(bad[0]==="l"?"왼쪽":"오른쪽")+" 팔을 그림에 맞춰요";
+  if(bad.length===1){
+    const s=bad[0],i=s==="l"?0:1,elbow=body[s+"e"],hand=body[s+"w"];
+    const shoulder=body[s+"s"];
+    const targetElbow=extend(shoulder,pose.arms[i][0],distance(shoulder,elbow));
+    const targetHand=extend(targetElbow,pose.arms[i][1],distance(elbow,hand));
+    const dx=targetHand.x-hand.x,dy=targetHand.y-hand.y;
+    const which=i?"오른":"왼";
+    hint=Math.hypot(dx,dy)<.14?which+"쪽 팔꿈치를 그림에 맞춰요":
+      Math.abs(dy)>Math.abs(dx)?which+"손을 조금 "+(dy<0?"올려요":"내려요"):
+      which+"손을 "+(dx<0?"왼쪽":"오른쪽")+"으로 옮겨요";
+  }
   if(bad.length===2)hint=pose.hint;
   return {ok:!bad.length&&!head,bad,head,hint};
 }
