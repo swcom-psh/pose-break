@@ -1,0 +1,14 @@
+Pose Break / Festival Arcade
+
+MediaPipe Tasks Vision 0.10.21 and the Pose Landmarker Lite task bundle
+Google / MediaPipe Authors, Apache License 2.0.
+Runtime distribution: https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.21
+Model distribution: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+Project license: LICENSE.txt
+
+Black Han Sans, SIL Open Font License 1.1
+Distribution: https://github.com/google/fonts/tree/main/ofl/blackhansans
+License: ../assets/FONT-LICENSE.txt
+
+The game's illustrations, wall designs, sounds and musical sequence are generated
+by local game code. No recording or media from a television show is included.
