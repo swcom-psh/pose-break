@@ -71,7 +71,7 @@ def offline_assets():
 
 def build():
     html = (GAME / "index.html").read_text(encoding="utf-8")
-    for asset in ("winter-harbor.webp", "winter-player.webp"):
+    for asset in ("winter-harbor.webp", "winter-player.webp", "pose-cover.webp"):
         image = encoded((GAME / "assets" / asset).read_bytes())
         html = html.replace(f'src="assets/{asset}"', f'src="data:image/webp;base64,{image}"')
     font = encoded((GAME / "assets/BlackHanSans-Regular.ttf").read_bytes())

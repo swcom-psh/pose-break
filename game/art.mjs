@@ -1,4 +1,4 @@
-import {template, walls, blend} from "./pose.mjs";
+import {template, walls} from "./pose.mjs";
 import {drawAvatar, avatarJoints, demoProfile} from "./avatar.mjs";
 import {drawParticipant} from "./foreground.mjs";
 
@@ -94,21 +94,19 @@ function depthAt(seconds){
   return 1/(1+.20*t+.055*t*t);
 }
 export function wallDepth(progress){return depthAt((1-clamp(progress))*4);}
-export function stage(canvas,{profile,wall,body,live,check,progress,line:queue,outcome,after,showcase=false}){
+export function stage(canvas,{profile,wall,body,live,check,progress,line:queue,outcome,after}){
   const box=context(canvas);if(!box)return;const {c,w,h}=box;
   winterStage(c,w,h);
   const tall=w/h<.82;
-  const base=showcase&&tall?.63:tall?.84:.93;
-  const sidePoster=showcase && w/h>1.45;
-  const nearX=w*(sidePoster?.71:.50);
-  const farX=w*(sidePoster?.83:.69);
-  const unit=Math.min(h*(showcase&&tall?.0035:.00515),w*.0056);
+  const base=tall?.77:.93;
+  const nearX=w*.50,farX=w*.69;
+  const unit=Math.min(h*.00515,w*.0056);
   const line=queue||[{wall,remaining:(1-clamp(progress))*4}];
   function paintWall(gate,depth,alpha=1){
     const prop=panel(profile,gate.wall.id);
     const y=lerp(.46,base,depth);
     // The harbor boardwalk bends left before reaching the near end.
-    const x=lerp(farX,nearX,depth)-w*(sidePoster?.045:.12)*Math.sin(Math.PI*depth);
+    const x=lerp(farX,nearX,depth)-w*.12*Math.sin(Math.PI*depth);
     const size=unit*Math.pow(depth,.82);
     c.save();c.globalAlpha=alpha;
     ellipse(c,x+size*7,y*h+size*4,prop.width*size*.49,size*3.5,"rgba(23,42,57,.25)");
@@ -180,25 +178,20 @@ export function portrait(canvas,profile,body=rest){
 export function goalPreview(canvas,wall){
   const box=context(canvas);if(!box)return;
   const {c,w,h}=box,b=goals.get(wall.id);
-  const u=Math.min(w/1.9,h/1.39);
-  c.translate(w/2,h*.70);c.scale(u,u);c.lineCap="round";c.lineJoin="round";
+  const top=Math.min(b.head.y-.08,b.lw.y-.05,b.rw.y-.05,b.le.y-.05,b.re.y-.05);
+  const u=Math.min(w/1.84,h/(.46-top));
+  c.translate(w/2,(h-(.36-top)*u)/2-top*u);c.scale(u,u);c.lineCap="round";c.lineJoin="round";
   function limb(points,color,width){
     c.beginPath();points.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));
     c.lineWidth=width;c.strokeStyle=color;c.stroke();
   }
   for(const side of ["l","r"]){
     const s=b[side+"s"],e=b[side+"e"],hand=b[side+"w"],hip=b[side+"b"],k=side==="l"?-1:1;
-    limb([hip,{x:k*.19,y:.15},{x:k*.23,y:.32}],"#ace4de",.062);
-    limb([s,e,hand],"#71ffd2",.071);ellipse(c,hand.x,hand.y,.045,.045,"#fff2d1");
+    limb([hip,{x:k*.19,y:.15},{x:k*.23,y:.32}],"#ede8d6",.075);
+    limb([s,e,hand],"#fff8e4",.083);ellipse(c,hand.x,hand.y,.052,.052,"#ffbba1");
   }
-  c.fillStyle="#c0f3eb";c.beginPath();c.moveTo(b.ls.x,b.ls.y);c.lineTo(b.rs.x,b.rs.y);
+  c.fillStyle="#f8f3e7";c.beginPath();c.moveTo(b.ls.x,b.ls.y);c.lineTo(b.rs.x,b.rs.y);
   c.lineTo(b.rb.x,b.rb.y);c.lineTo(b.lb.x,b.lb.y);c.closePath();c.fill();
   c.save();c.translate(b.head.x,b.head.y+.057);c.rotate((wall.tilt||0)*Math.PI/180);
-  ellipse(c,0,0,.098,.122,"#f1fff9");limb([{x:-.052,y:-.018},{x:.055,y:-.018}],"#298579",.021);c.restore();
-}
-export function poster(canvas,t){
-  const index=Math.floor(t/4)%walls.length,wall=walls[index],p=t%4/4;
-  const body=blend(rest,goals.get(wall.id),clamp(p*2.8));
-  const line=[{wall,remaining:2.6*(1-p)},{wall:walls[(index+1)%walls.length],remaining:5.5-2.6*p}];
-  stage(canvas,{profile:demoProfile,wall,body,check:null,line,outcome:null,after:0,showcase:true});return index;
+  ellipse(c,0,0,.098,.122,"#fff7e5");limb([{x:-.052,y:-.018},{x:.055,y:-.018}],"#344ba2",.021);c.restore();
 }
