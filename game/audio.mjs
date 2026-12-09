@@ -53,24 +53,18 @@ export class ArcadeAudio {
     if(tick%4===2) this.drum(t,.115,1000,.17);
     this.drum(t,tick===7?.065:.028,5700,tick%2?.084:.05);
   }
-  start() {
-    if(!this.ctx || this.playing) return;
-    this.playing=true; let n=0,next=this.ctx.currentTime+.05;
-    const beat=60/151/2;
-    const schedule=()=>{
-      if(this.ctx.state!=="running") return;
-      if(next<this.ctx.currentTime-.12) next=this.ctx.currentTime+.02;
-      while(next<this.ctx.currentTime+.16) {
-        if(this.enabled) this.step(n,next,beat);
-        n++;next+=beat;
-      }
-    };
-    schedule();this.timer=setInterval(schedule,65);
+  start(){this.playing=true;}
+  stop(){this.playing=false;}
+  // The wall clock conducts the score. A paused or lost player advances no beats.
+  pulse(step,beat,accent){
+    if(!this.playing||!this.enabled||this.ctx?.state!=="running")return;
+    const t=this.ctx.currentTime+.012;
+    this.step(step,t,beat/2);
+    if(accent)this.tone(t,88,.065,"sine",.30);
   }
-  stop() {clearInterval(this.timer);this.playing=false;}
   effect(name) {
     if(!this.ctx || !this.enabled)return;
-    const sequences={pass:[72,76,79,84],miss:[62,55],start:[60,67,72],tick:[78],finish:[72,76,79,84,79,86,88]};
+    const sequences={perfect:[76,83,88,95],pass:[72,76,79],miss:[62,55],start:[60,67,72],tick:[78],finish:[72,76,79,84,79,86,88]};
     (sequences[name]||[]).forEach((note,i)=>this.tone(this.ctx.currentTime+i*.095,note,.18,"triangle",.25));
   }
 }

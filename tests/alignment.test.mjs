@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {walls,template,judge,readBody,playerGuide,pickPlayer,headRoll,framingHint,JointTracker,PoseHold} from "../game/pose.mjs";
+import {walls,template,judge,readBody,playerGuide,pickPlayer,headRoll,framingHint,JointTracker,PoseHold,easeBody} from "../game/pose.mjs";
 import {wallDepth} from "../game/art.mjs";
-import {avatarJoints,captureProfile,captureHint,demoProfile} from "../game/avatar.mjs";
-import {photoJoints,easePhotoBody} from "../game/photo.mjs";
+import {avatarJoints,winterProfile} from "../game/avatar.mjs";
 
 function landmarks(id, {zoom=180,cx=320,cy=230,armScale=1}={}) {
   const b=template(id);
@@ -61,47 +60,29 @@ test("a bent elbow can still place the hand correctly, while opposite gestures f
   assert.equal(judge(b,"t").ok,true);
   assert.equal(judge(template("goal"),"t").ok,false);
 });
-test("photographed elbows stay attached and the original limb lengths survive every target pose",()=>{
-  const photo={arms:[[[-16,-101],[-39,-97],[-62,-96]],[[16,-103],[38,-99],[65,-96]]],restRoll:0};
+test("the winter character tracks both arms and shoulders without changing sleeve lengths",()=>{
   for(const wall of walls){
-    const {arms}=photoJoints(photo,template(wall.id));
-    for(let i=0;i<2;i++){
-      assert.deepEqual(arms[i][0],photo.arms[i][0]);
-      for(let j=0;j<2;j++){
-        const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-        near(dist(arms[i][j],arms[i][j+1]),dist(photo.arms[i][j],photo.arms[i][j+1]));
-      }
-    }
+    const b=template(wall.id);b.rs.y+=.05;
+    const {arms,lean}=avatarJoints(winterProfile,b);
+    assert.ok(lean>0);
+    arms.forEach((arm,i)=>winterProfile.arms[i].forEach((length,k)=>{
+      near(Math.hypot(arm[k+1][0]-arm[k][0],arm[k+1][1]-arm[k][1]),length);
+    }));
   }
 });
 test("display easing crosses the angle wrap without swinging the arm through its opposite pose",()=>{
   const a=template("t"),b=template("t");
   a.le.y+=.012;b.le.y-=.012;
-  const next=easePhotoBody(a,b,1/60);
+  const next=easeBody(a,b,1/60);
   assert.ok(next.le.x<next.ls.x-.25);
   assert.ok(next.le.y<a.le.y && next.le.y>b.le.y);
-  assert.equal(easePhotoBody(next,null,.1),next);
+  assert.equal(easeBody(next,null,.1),next);
   assert.equal(judge(b,"t").ok,true);
 });
 test("the wall approaches the avatar on the water lane and reaches its exact scale at contact",()=>{
   const depths=[0,.25,.6,1,1.2].map(wallDepth);
   assert.ok(depths[0]<depths[1] && depths[1]<depths[2] && depths[2]<depths[3]);
   near(depths[3],1);near(depths[4],1);
-});
-test("capture requires feet, and captures the clothing and scale of this frame only",()=>{
-  const marks=landmarks("t",{zoom:180,cy:182});
-  assert.ok(captureHint(marks));
-  for(const [l,r,y] of [[23,24,.62],[25,26,.77],[27,28,.89],[31,32,.94]]){
-    marks[l]={x:.54,y,visibility:1};marks[r]={x:.46,y,visibility:1};
-  }
-  assert.equal(captureHint(marks),"");
-  const frame=(red,blue)=>({width:100,height:60,getContext:()=>({getImageData:()=>({
-    data:Uint8Array.from({length:100*60*4},(_,i)=>[red,70,blue,255][i%4])
-  })})});
-  const one=captureProfile(marks,frame(203,34)),two=captureProfile(marks,frame(20,177));
-  assert.equal(one.colors.shirt,"rgb(203,70,34)");assert.notEqual(one.colors.shirt,two.colors.shirt);
-  marks[12].x-=.045;assert.ok(captureProfile(marks,frame(0,0)).shoulder>one.shoulder);
-  marks[26].visibility=.05;assert.ok(captureHint(marks));assert.throws(()=>captureProfile(marks,frame(0,0)));
 });
 test("unreachable wall targets request reframing in source camera coordinates",()=>{
   const g=playerGuide(readBody(landmarks("rest"),640,360),"t");
@@ -115,7 +96,7 @@ for(const wall of walls){
       const sample=readBody(landmarks(wall.id,{armScale,zoom}),640,360);
       assert.equal(judge(sample.body,wall.id).ok,true);
       const guide=playerGuide(sample,wall.id);
-      const rendered=avatarJoints(demoProfile,guide.actual),opening=avatarJoints(demoProfile,template(wall.id));
+      const rendered=avatarJoints(winterProfile,guide.actual),opening=avatarJoints(winterProfile,template(wall.id));
       for(let side=0;side<2;side++)for(let joint=0;joint<3;joint++){
         near(rendered.arms[side][joint][0],opening.arms[side][joint][0]);
         near(rendered.arms[side][joint][1],opening.arms[side][joint][1]);

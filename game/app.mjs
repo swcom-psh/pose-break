@@ -1,7 +1,6 @@
-import {levels, practice, createCourse, approachingWalls, template, blend, judge, playerGuide, framingHint, PoseHold} from "./pose.mjs";
-import {stage, comparison, portrait, goalPreview, mirrorJoints} from "./art.mjs";
-import {captureHint, demoProfile} from "./avatar.mjs";
-import {easePhotoBody} from "./photo.mjs";
+import {levels, practice, createCourse, approachingWalls, template, blend, judge, playerGuide, framingHint, PoseHold, gateTiming, wallAward, easeBody} from "./pose.mjs";
+import {stage, comparison, portrait, goalPreview} from "./art.mjs";
+import {winterProfile} from "./avatar.mjs";
 import {ArcadeAudio} from "./audio.mjs";
 import {Camera, errorMessage} from "./camera.mjs";
 
@@ -11,25 +10,29 @@ const screens=["home","setup","play","result"];
 let view="home", demo=false, paused=false, round=-1, elapsed=0, resultTime=0;
 const hold=new PoseHold();
 let outcomes=[], ready=0, returning=false, missingSince=null;
-let body=null, check=null, profile=null, deviceId="", connection=0, resultReason="";
-let previous=performance.now(), lastTick=0, setupIssue="", glimpse=0;
+let body=null, check=null, deviceId="", connection=0, resultReason="";
+let previous=performance.now(), lastStep=-1, setupIssue="", glimpse=0;
 let displayBody=null;
 const setText=(id,text)=>{if(el(id).textContent!==text)el(id).textContent=text;};
 let level=levels.normal, course=[];
 const currentRound=()=>round<0?practice:course[round];
 const currentWall=()=>currentRound().wall;
-const scoringWindow=()=>round<0||level===levels.easy?2:level===levels.normal?1.65:1.35;
-const continuous=()=>round>=0 && level.visibleWalls>1;
-const verdictDuration=()=>continuous() ? (hold.locked ? .74 : 1.12) : 2.15;
+let verdict=null;
+const gradeName={perfect:"퍼펙트",pass:"통과",miss:"실패"};
+function verdictDuration(){
+  if(round<0)return 1.05;
+  return verdict?.grade==="miss" ? .88 : currentRound().beat;
+}
+const score=()=>outcomes.reduce((sum,wall)=>sum+wall.points,0);
 const framing=guide=>framingHint(guide,camera.video.videoWidth,camera.video.videoHeight);
 const activeAudio=()=>{void audio.unlock().then(()=>{if(view==="play"&&!paused)audio.start();});};
 const difficulty=el("difficulty");
 const selectedLevel=()=>levels[difficulty.querySelector("input:checked").value];
 function describeDifficulty(){
-  const {hint,times,visibleWalls}=selectedLevel();
-  setText("difficulty-hint",hint+" · "+(visibleWalls===1?"벽 하나씩":"최대 "+visibleWalls+"개 연속")+" · "+times[0].toFixed(1)+"~"+times.at(-1).toFixed(1)+"초");
-  const character=el("character-mode").value==="winter"?"겨울 캐릭터":"내 카메라 모습";
-  for(const label of document.querySelectorAll(".selection"))label.textContent=selectedLevel().name+" · "+character;
+  const {name,hint,bpm,visibleWalls}=selectedLevel();
+  setText("difficulty-hint",hint+" · "+bpm+" BPM · "+(visibleWalls===1?"벽 하나씩":"최대 "+visibleWalls+"개 연속"));
+  for(const label of document.querySelectorAll(".selection"))label.textContent=name+" · "+bpm+" BPM";
+
 }
 for(const [id,option] of Object.entries(levels)){
   const label=document.createElement("label"),radio=document.createElement("input"),name=document.createElement("span");
@@ -37,7 +40,6 @@ for(const [id,option] of Object.entries(levels)){
   name.textContent=option.name;label.append(radio,name);el("difficulty-options").append(label);
 }
 difficulty.addEventListener("change",describeDifficulty);describeDifficulty();
-el("character-mode").addEventListener("change",describeDifficulty);
 const options=el("options-modal");
 for(const id of ["home-options","result-options"])el(id).onclick=()=>options.showModal();
 el("options-done").onclick=()=>options.close();
@@ -53,24 +55,14 @@ function show(name) {
   if(settings.parentElement!==settingsHost)settingsHost.append(settings);
   if(name!=="play")el("assist").open=false;
   view=name; for(const key of screens) el(key).hidden=key!==name;
-  camera.video.hidden=name==="play"&&demo;
-  if(name!=="setup"){el("capture-still").hidden=true;el("capture-still").width=1;}
-  const host=el(name==="play"?"play-cam":"setup-cam");
-  if(camera.video.parentElement!==host){
-    host.append(camera.video);
-    if(camera.stream)void camera.video.play().catch(()=>{});
-  }
 }
 function resetHold(){hold.reset();missingSince=null;}
-function clearProfile(){
-  profile=null;body=null;displayBody=null;check=null;
-  camera.resetFigure();
-  for(const id of ["portrait","target","setup-joints","play-joints"]){const c=el(id);c.getContext("2d").clearRect(0,0,c.width,c.height)}
-  el("portrait").hidden=true;el("retake").hidden=true;
-  el("capture-still").hidden=true;el("capture-still").width=1;
+function resetCharacter(){
+  body=null;displayBody=null;check=null;
+  for(const id of ["portrait","target"]){const c=el(id);c.width=c.width;}
 }
 function home() {
-  connection++;camera.stop();clearProfile();audio.stop();ready=0;returning=false;paused=false;demo=false;
+  connection++;camera.stop();resetCharacter();audio.stop();ready=0;returning=false;paused=false;demo=false;
   if(el("pause-modal").open)el("pause-modal").close();
   show("home");el("start").focus({preventScroll:true});
 }
@@ -96,77 +88,86 @@ async function setup(id="") {
   const token=++connection;
   ready=0;setupIssue="";demo=false;audio.stop();show("setup");
   el("setup-cam").classList.remove("camera-ready");
-  const winter=profile===demoProfile;
-  setText("setup-title",winter?"캐릭터와 동작 맞추기":profile?"내 캐릭터 준비 완료":"내 캐릭터 만들기");
+  setText("setup-title","캐릭터와 동작 맞추기");
   el("retry").hidden=true;el("device-label").hidden=true;
   setText("ready-status","카메라 준비 중…");
   setText("ready-help","카메라 사용을 허용해 주세요. 가운데 선 한 사람의 동작을 읽습니다.");
   try {
     let opened;
-    try {opened=await camera.open(id,!winter);}
+    try {opened=await camera.open(id);}
     catch(error) {
-      if(id && ["OverconstrainedError","NotFoundError"].includes(error.name) && token===connection) opened=await camera.open("",!winter);
+      if(id && ["OverconstrainedError","NotFoundError"].includes(error.name) && token===connection) opened=await camera.open("");
       else throw error;
     }
     if(!opened||view!=="setup"||token!==connection)return;
     el("setup-cam").classList.add("camera-ready");
-    if(profile?.photo)camera.photo=profile.photo;
-    setText("ready-help",profile?"카메라를 정면으로 보고 얼굴과 양팔이 보이게 서 주세요.":"머리부터 발끝까지 보이게 서서 양팔을 옆으로 펴 주세요.");
-    if(winter){el("portrait").hidden=false;portrait(el("portrait"),profile);}
+    setText("ready-help","카메라를 정면으로 보고 얼굴과 양팔이 보이게 서 주세요.");
+    portrait(el("portrait"),winterProfile);
     await updateDevices(token).catch(()=>{});
   } catch(error) {if(token===connection&&view==="setup")setupFailure(error);}
 }
+function showTarget(wall,label){
+  setText("cue-label",label);setText("pose-name",wall.name);
+  goalPreview(el("goal-preview"),wall);
+  el("head-cue").hidden=wall.tilt===undefined;
+  if(wall.tilt!==undefined)setText("head-cue",wall.tilt<0?"고개 ↙ 왼쪽":"고개 ↘ 오른쪽");
+}
+function targetOnCard(){return verdict&&course[round+1]?course[round+1].wall:currentWall();}
+function showScore(){
+  setText("score",score()+"점");
+  const combo=outcomes.at(-1)?.combo||0;
+  el("combo").hidden=combo<2;setText("combo",combo+" 콤보");
+}
 function playRound(carry=0) {
-  elapsed=carry;resultTime=0;resultReason="";lastTick=0;resetHold();check=null;
+  elapsed=carry;resultTime=0;resultReason="";verdict=null;resetHold();check=null;
   body=demo?template("rest"):camera.sample?.body;
   el("lost").hidden=true;el("verdict").hidden=true;
-  show("play");el("play").classList.toggle("demo-play",demo);el("demo-camera").hidden=!demo;
+  show("play");
   setText("round-label",round<0?"연습 벽":"라운드 "+(round+1)+" / "+course.length);
   const marks=el("course-marks");
   marks.replaceChildren(...course.map((_,index)=>{
     const mark=document.createElement("i");
     if(index===round)mark.className="current";
-    if(index<outcomes.length)mark.className=outcomes[index]?"passed":"missed";
+    if(index<outcomes.length)mark.className=outcomes[index].grade==="miss"?"missed":"passed";
     return mark;
   }));
-  setText("score","통과 "+outcomes.filter(Boolean).length+"개");
-  setText("pose-name",currentWall().name);
-  goalPreview(el("goal-preview"),currentWall());
+  showScore();showTarget(currentWall(),round===course.length-1?"마지막 벽":"이번 자세");
+  el("runway").style.setProperty("--zone",100*(1-3/currentRound().beats)+"%");
   const next=round<0?[]:course.slice(round+1,round+level.visibleWalls);
   el("next-walls").replaceChildren(...next.map(({wall})=>{
     const label=document.createElement("li");label.textContent=wall.name;return label;
   }));
   el("upcoming").hidden=next.length===0;
-  const tilt=currentWall().tilt;
-  el("head-cue").hidden=tilt===undefined;
-  if(tilt!==undefined)setText("head-cue",tilt<0?"고개 ↙ 왼쪽":"고개 ↘ 오른쪽");
-  setText("mode-label",(demo?"자동 시범":profile===demoProfile?"겨울 캐릭터":"내 모습")+" · "+level.name);el("mode-label").classList.toggle("demo",demo);
-  audio.start();audio.effect("start");glimpse=0;
+  setText("mode-label",(demo?"자동 시범":"겨울 캐릭터")+" · "+level.name);
+  audio.start();glimpse=0;
 }
 function launch(isDemo) {
-  activeAudio();outcomes=[];round=-1;paused=false;returning=false;
+  activeAudio();outcomes=[];lastStep=-1;round=-1;paused=false;returning=false;
   level=selectedLevel();course=createCourse(level);
-  clearProfile();
-  if(isDemo){connection++;camera.stop();demo=true;profile=demoProfile;playRound();}
-  else{
-    if(el("character-mode").value==="winter")profile=demoProfile;
-    void setup(deviceId);
-  }
+  resetCharacter();
+  if(isDemo){connection++;camera.stop();demo=true;playRound();}
+  else void setup(deviceId);
 }
 function finishWall() {
-  const win=hold.locked;
-  if(round>=0)outcomes.push(win);
-  if(round>=0)el("course-marks").children[round].className=win?"passed":"missed";
-  resultReason=win?(round<0?"이제 실전이에요!":"벽을 돌파했어요!"):(check?.ok?"벽이 닿기 직전에 조금 더 유지해요":(check?.hint||currentWall().hint));
-  setText("verdict-title",win?"돌파!":"풍덩!");
-  setText("verdict-note",resultReason);
-  el("verdict").classList.toggle("miss",!win);el("verdict").hidden=false;
-  setText("score","통과 "+outcomes.filter(Boolean).length+"개");
-  audio.effect(win?"pass":"miss");resultTime=verdictDuration();
+  verdict=wallAward(hold.grade(elapsed*1000),outcomes.at(-1)?.combo||0);
+  const {grade,combo,points}=verdict,win=grade!=="miss";
+  if(round>=0){
+    outcomes.push(verdict);el("course-marks").children[round].className=win?"passed":"missed";
+  }
+  resultReason=round<0?"이제 실전이에요!":win?"+"+points+"점"+(combo>1?" · "+combo+" 콤보":""):(check?.hint||currentWall().hint);
+  setText("verdict-title",grade==="perfect"?"퍼펙트!":win?"돌파!":"풍덩!");
+  setText("verdict-note",resultReason);el("verdict").className="verdict "+grade;el("verdict").hidden=false;
+  showScore();audio.effect(grade);resultTime=verdictDuration();
+  if(course[round+1]){
+    showTarget(course[round+1].wall,round===course.length-2?"다음 · 마지막 벽":"다음 자세");
+    el("upcoming").hidden=true;
+  }
+
 }
 function finishGame() {
-  camera.stop();clearProfile();audio.stop();audio.effect("finish");show("result");
-  const total=outcomes.filter(Boolean).length;
+  camera.stop();resetCharacter();audio.stop();audio.effect("finish");show("result");
+  const total=outcomes.filter(w=>w.grade!=="miss").length;
+  setText("result-stats",score()+"점 · 최고 "+Math.max(0,...outcomes.map(w=>w.combo))+" 콤보");
   setText("result-tag",level.name+" · "+(demo?"자동 시범 결과":"도전 결과"));
   setText("result-heading",total===course.length?"퍼펙트 돌파!":"도전 완료!");
   setText("round-count",String(course.length));
@@ -174,14 +175,14 @@ function finishGame() {
   const list=el("results-list");list.replaceChildren();
   course.forEach(({wall:w},i)=>{
     const li=document.createElement("li"),pose=document.createElement("canvas"),label=document.createElement("b"),status=document.createElement("span");
-    pose.setAttribute("aria-hidden","true");label.textContent=w.name;status.textContent=outcomes[i]?"통과":"실패";
-    li.classList.toggle("miss",!outcomes[i]);li.append(pose,label,status);list.append(li);goalPreview(pose,w);
+    pose.setAttribute("aria-hidden","true");label.textContent=w.name;status.textContent=gradeName[outcomes[i].grade]+" · "+outcomes[i].points+"점";
+    li.className=outcomes[i].grade;li.append(pose,label,status);list.append(li);goalPreview(pose,w);
   });
   el("next").focus({preventScroll:true});
 }
 function pause() {
   if(view!=="play"||paused)return;
-  paused=true;if(!resultTime)resetHold();
+  paused=true;if(!resultTime)hold.interrupt();
   audio.stop();el("pause-modal").showModal();el("resume").focus();
 }
 function resume() {
@@ -206,13 +207,10 @@ document.addEventListener("fullscreenchange",()=>{
   const label=document.fullscreenElement?"화면 축소":"전체 화면";
   el("play-fullscreen").setAttribute("aria-label",label);el("play-fullscreen").title=label;el("fullscreen").querySelector("span").textContent=label;
 });
-new ResizeObserver(()=>{if(view==="play")goalPreview(el("goal-preview"),currentWall());}).observe(el("goal-preview"));
+new ResizeObserver(()=>{if(view==="play")goalPreview(el("goal-preview"),targetOnCard());}).observe(el("goal-preview"));
 el("start").onclick=()=>launch(false);el("demo").onclick=()=>launch(true);el("next").onclick=()=>launch(false);
 el("setup-home").onclick=home;el("result-home").onclick=home;el("quit").onclick=home;
 el("retry").onclick=()=>void setup(deviceId);el("devices").onchange=e=>void setup(e.target.value);
-el("retake").onclick=()=>{
-  connection++;clearProfile();ready=0;camera.anchor=null;camera.locked=false;setText("setup-title","내 캐릭터 만들기");
-};
 el("pause").onclick=pause;el("resume").onclick=resume;
 el("pause-modal").addEventListener("cancel",e=>{e.preventDefault();resume();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();});
@@ -233,30 +231,7 @@ function acquire(now) {
     setupFailure(error);return null;
   }
 }
-async function takePhoto(){
-  const token=connection;
-  setText("ready-status","내 모습을 오리는 중…");
-  setText("ready-help","잠시만 그대로 서 주세요.");
-  try{
-    const next=await camera.capture();
-    if(token!==connection||view!=="setup")return;
-    ready=0;
-    if(!next){
-      setText("ready-status","전신을 다시 맞춰 주세요");
-      setText("ready-help","양팔을 옆으로 펴고 머리와 발이 모두 보이게 서 주세요.");
-      return;
-    }
-    profile=next;displayBody=profile.photo.rest;camera.locked=true;camera.photo=profile.photo;
-    const cutout=profile.photo.still,still=el("capture-still");
-    still.width=cutout.width;still.height=cutout.height;
-    still.getContext("2d").drawImage(cutout,0,0);still.hidden=false;
-    el("portrait").hidden=false;el("retake").hidden=false;portrait(el("portrait"),profile);
-    setText("setup-title","내 캐릭터 완성!");setText("ready-status","촬영한 모습을 확인해 주세요");
-    setText("ready-help","다시 찍으려면 ‘전신 다시 촬영’을 누르세요.");audio.effect("tick");
-  }catch(error){if(token===connection&&view==="setup")setupFailure(error);}
-}
 function updateSetup(now) {
-  if(camera.capturing)return;
   const oldFrame=camera.frameAt;
   const sample=acquire(now);
   if(!camera.active||setupIssue)return;
@@ -264,86 +239,88 @@ function updateSetup(now) {
     if(now-camera.frameAt>1500)ready=0;
     return;
   }
-  let issue=sample.issue||"";
-  mirrorJoints(el("setup-joints"),sample,camera.video);
-  if(profile===demoProfile && sample.body)portrait(el("portrait"),profile,sample.body);
-  if(!issue && !profile)issue=captureHint(camera.marks);
-  if(!issue && sample.estimated)issue="얼굴과 양손이 보이게 서 주세요.";
+  if(sample.body)portrait(el("portrait"),winterProfile,sample.body);
+  const issue=sample.issue||(sample.estimated?"양손이 보이게 서 주세요.":"");
   if(issue){
-    ready=0;
-    el("capture-still").hidden=true;
-    setText("ready-status",profile?"얼굴과 양손을 보여 주세요":"머리부터 발끝까지 보여 주세요");
-    setText("ready-help",issue);return;
+    ready=0;setText("ready-status","얼굴과 양손을 보여 주세요");setText("ready-help",issue);return;
   }
   const gap=(now-oldFrame)/1000;
-  ready=gap>1.5 || sample.changedSubject ? 0 : ready+Math.min(.35,gap);
-  if(!profile){
-    setText("ready-status","전신 촬영까지 "+Math.max(1,Math.ceil(1.6-ready)));
-    setText("ready-help","얼굴은 정면으로, 양팔은 몸에서 떼고 잠시 멈춰 주세요.");
-    if(ready>=1.6){
-      void takePhoto();
-    }
-    return;
-  }
-  setText("ready-status",(returning?"게임 재개까지 ":"연습 시작까지 ")+Math.max(1,Math.ceil(2.5-ready)));
-  setText("ready-help",framing(playerGuide(sample,currentWall().id))||(profile===demoProfile?"카메라를 정면으로 보세요. 내 팔을 들면 캐릭터도 같은 쪽 팔을 들어요.":"이제 얼굴과 양손만 보이면 됩니다. 그대로 있으면 시작해요."));
-  if(ready>=2.5){
+  ready=gap>.6||sample.changedSubject?0:ready+Math.min(.25,gap);
+  setText("ready-status",(returning?"게임 재개까지 ":"연습 시작까지 ")+Math.max(1,Math.ceil(1.6-ready)));
+  setText("ready-help",framing(playerGuide(sample,currentWall().id))||"내 팔을 들면 캐릭터도 같은 쪽 팔을 들어요.");
+  if(ready>=1.6){
     camera.locked=true;
-    if(returning){returning=false;resetHold();show("play");audio.start();}
+    if(returning){returning=false;hold.interrupt();missingSince=null;show("play");audio.start();}
     else playRound();
   }
 }
+function playBeat(gate,at){
+  const {step,beatsLeft}=gateTiming(gate,at);
+  if(step===lastStep)return;
+  lastStep=step;
+  audio.pulse(step,gate.beat,at<gate.seconds && beatsLeft<=3 && step%2===0);
+}
 function updatePlay(now,dt) {
-  const {wall,seconds:length}=currentRound();
-  let issue="",fresh=false;
-  if(!resultTime){
-    if(demo){
-      body=blend(template("rest"),template(round===2?"rest":wall.id),Math.max(0,Math.min(1,(elapsed-.5)/.75)));
-      fresh=true;
-    }else{
-      fresh=!!acquire(now);
-      if(view!=="play")return;
-      const sample=camera.sample;
-      issue=now-camera.frameAt>550?"카메라 영상을 기다리고 있어요":sample?.issue||"";
-      if(!issue && !sample?.body)issue="카메라를 정면으로 봐 주세요.";
-      if(!issue && wall.tilt!==undefined && !sample.body.face)issue="양쪽 눈이 보이게 얼굴을 카메라 쪽으로 돌려 주세요.";
-      body=sample?.body||null;
-    }
+  const gate=currentRound(),{wall,seconds:length}=gate;
+  let fresh=false,issue="";
+  if(demo){
+    const pose=round===2?"rest":wall.id;
+    body=blend(template("rest"),template(pose),Math.min(1,Math.max(0,(elapsed-gate.beat*.5)/(gate.beat*1.3))));
+    if(round===3)body=blend(body,template("rest"),Math.max(0,Math.min(1,(elapsed-length+.48)/.23)));
+    fresh=true;
+  }else{
+    fresh=!!acquire(now);if(view!=="play")return;
+    const sample=camera.sample;body=sample?.body;
+    issue=now-camera.frameAt>550?"카메라 영상을 기다리고 있어요":sample?.issue||"";
+    if(!issue && !body)issue="카메라를 정면으로 봐 주세요.";
+    if(!issue && wall.tilt!==undefined && !body.face)issue="양쪽 눈이 보이게 카메라를 봐 주세요.";
+  }
+  if(!verdict){
     missingSince=issue?(missingSince??now):null;
     const waiting=issue && (now-missingSince>=200 || now-camera.frameAt>550);
-    el("lost").hidden=!waiting;
-    check=!issue&&body?judge(body,wall.id):null;
-    if(fresh && length-elapsed<=scoringWindow())hold.update(Boolean(check?.ok&&(demo||!camera.sample.estimated)),now);
-    if(!waiting){
+    el("lost").hidden=!waiting;check=!issue&&body?judge(body,wall.id):null;
+    if(waiting){hold.interrupt();}
+    else{
       elapsed=Math.min(length,elapsed+dt);
-      const countdown=Math.ceil(length-elapsed);
-      if(countdown!==lastTick && countdown<=3 && countdown>0)audio.effect("tick");
-      lastTick=countdown;
+      const timing=gateTiming(gate,elapsed);
+      if(fresh && timing.open)hold.update(Boolean(check?.ok&&(demo||!camera.sample.estimated)),elapsed*1000);
+      playBeat(gate,elapsed);
       if(elapsed>=length)finishWall();
     }
   }else{
     resultTime-=dt;
+    const carry=verdictDuration()-resultTime;
+    playBeat(gate,length+carry);
     if(resultTime<=0){
       if(round===course.length-1){finishGame();return;}
-      const carry=continuous()?verdictDuration()-resultTime:0;
-      round++;playRound(carry);return;
+      const nextElapsed=round<0?0:carry;
+      round++;playRound(nextElapsed);return;
     }
   }
-  const remaining=Math.max(0,length-elapsed),outcome=resultTime>0?(hold.locked?"pass":"miss"):null;
-  const after=outcome?verdictDuration()-resultTime:0;
-  el("verdict").hidden=!outcome || (outcome==="miss" && after<.44);
-  setText("clock",outcome?(hold.locked?"통과":"입수"):remaining.toFixed(1)+"초");
-  const alignHint=check?.ok && remaining>scoringWindow()?"좋아요! 그 자세를 유지해요":check?.hint;
-  setText("feedback",outcome?resultReason:hold.locked?"자세 성공!":issue && !el("lost").hidden?issue:glimpse<.65?wall.hint:alignHint||wall.hint);
-  if(!issue)glimpse+=dt;
-  el("meter").style.transform="scaleX("+Math.min(1,hold.seconds/.4)+")";
-  const line=round<0?[{wall,remaining}]:approachingWalls(course,round,elapsed+after,level.visibleWalls);
-  displayBody=demo?body:easePhotoBody(displayBody,body,dt);
-  stage(el("stage"),{profile,wall,body:displayBody,live:camera.figure,check,line,outcome,after});
-  if(el("assist").open){
-    comparison(el("target"),profile,wall,displayBody,check,camera.figure);
-    if(!demo)mirrorJoints(el("play-joints"),now-camera.frameAt<550?camera.sample:null,camera.video,check);
+  const timing=gateTiming(gate,elapsed),outcome=verdict?(verdict.grade==="miss"?"miss":"pass"):null;
+  const after=verdict?verdictDuration()-resultTime:0;
+  el("verdict").hidden=!verdict;
+  setText("clock",verdict?gradeName[verdict.grade]:timing.remaining.toFixed(1)+"초");
+  const phase=verdict?"impact":timing.open?"close":"read";
+  el("play").dataset.phase=phase;
+  const signal=verdict?(course[round+1]?"다음 자세 준비":"도전 완료"):timing.open?["","하나","둘","셋"][timing.beatsLeft]+" · 유지!":"자세 보기";
+  setText("timing-label",signal);
+  el("timing-cursor").style.left=Math.min(100,100*elapsed/length)+"%";
+  let hint=wall.hint;
+  if(glimpse>=.55 && check){
+    hint=check.hint;
+    if(check.ok && round<0 && !timing.open)hint="셋·둘·하나 동안 이 자세를 유지해요";
+    if(hold.locked)hint="벽이 닿을 때까지 유지해요";
   }
+  if(!el("lost").hidden)hint=issue;
+  if(verdict)hint=course[round+1]?.wall.hint||resultReason;
+  setText("feedback",hint);
+  if(!issue)glimpse+=dt;
+  el("meter").style.transform="scaleX("+(verdict?0:Math.min(1,hold.seconds/.4))+")";
+  const line=round<0?[{wall,remaining:timing.remaining}]:approachingWalls(course,round,elapsed+after,level.visibleWalls);
+  displayBody=demo?body:easeBody(displayBody,body,dt);
+  stage(el("stage"),{profile:winterProfile,wall,body:displayBody,check,line,outcome,after,perfect:verdict?.grade==="perfect",rush:!verdict&&timing.open?1-timing.remaining/(3*gate.beat):0});
+  if(el("assist").open)comparison(el("target"),winterProfile,targetOnCard(),displayBody,verdict?null:check);
 }
 function frame(now) {
   const dt=Math.min(.18,Math.max(0,(now-previous)/1000));previous=now;

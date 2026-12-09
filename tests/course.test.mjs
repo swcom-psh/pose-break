@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {approachingWalls, createCourse, levels, practice, walls, template, judge} from "../game/pose.mjs";
+import {approachingWalls, createCourse, levels, practice, walls, template, judge,gateTiming,PoseHold,wallAward} from "../game/pose.mjs";
 
 test("every named pose has a distinct scoring target",()=>{
   const ids=walls.map(w=>w.id);
@@ -21,7 +21,7 @@ test("each draw includes five distinct, progressively faster walls after common 
       const ids=[practice.wall.id,...rounds.map(r=>r.wall.id)];
       assert.equal(new Set(ids).size,ids.length);
       assert.deepEqual(rounds.map(r=>r.wall.group),level.groups);
-      assert.deepEqual(rounds.map(r=>r.seconds),level.times);
+      assert.deepEqual(rounds.map(r=>r.seconds),level.beats.map(n=>n*rounds[0].beat));
       assert.ok(rounds.every((r,i)=>!i || r.seconds<rounds[i-1].seconds));
     }
     assert.notDeepEqual(createCourse(level,()=>0),createCourse(level,()=>.99999));
@@ -56,4 +56,32 @@ test("the queued wall keeps its arrival time through feedback and becomes the ne
       }
     }
   }
+});
+
+test("the final three musical beats open scoring and the next gate inherits the same music clock",()=>{
+  for(const level of Object.values(levels)){
+    const course=createCourse(level);
+    course.forEach((g,i)=>{
+      const open=g.seconds-3*g.beat;
+      assert.equal(gateTiming(g,open-.01).open,false);
+      assert.equal(gateTiming(g,open).beatsLeft,3);
+      assert.equal(gateTiming(g,g.seconds-g.beat).beatsLeft,1);
+      if(i)assert.equal(gateTiming(course[i-1],course[i-1].seconds+.36).step,gateTiming(g,.36).step);
+    });
+  }
+});
+test("perfect requires measured hold at impact and a miss breaks the scoring streak",()=>{
+  const h=new PoseHold();
+  for(let t=0;t<=350;t+=50)h.update(true,t);
+  assert.equal(h.grade(350),"miss");
+  h.update(true,410);assert.equal(h.grade(410),"pass");
+  for(let t=460;t<=710;t+=50)h.update(true,t);
+  assert.equal(h.grade(730),"perfect");assert.equal(h.grade(1000),"pass");
+  h.update(false,740);assert.equal(h.grade(750),"pass");
+  h.interrupt();assert.equal(h.grade(760),"pass");h.reset();assert.equal(h.grade(760),"miss");
+  let combo=0;
+  const results=["perfect","perfect","miss","pass","perfect"].map(grade=>{
+    const wall=wallAward(grade,combo);combo=wall.combo;return wall;
+  });
+  assert.deepEqual(results.map(w=>w.points),[160,185,0,100,185]);
 });

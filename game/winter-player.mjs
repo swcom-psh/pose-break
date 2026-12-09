@@ -45,13 +45,19 @@ function transformPoints(joints){
     return [[s,ss,direction(ss,ee)-direction(s,e)],[e,ee,direction(ee,ww)-direction(e,w)]]
       .map(([a,b,r])=>[a,b,Math.cos(r),Math.sin(r)]);
   });
-  const cs=Math.cos(joints.roll),sn=Math.sin(joints.roll);
+  const cs=Math.cos(joints.roll-joints.lean),sn=Math.sin(joints.roll-joints.lean);
+  const torsoC=Math.cos(joints.lean),torsoS=Math.sin(joints.lean),hipY=winterProportions.hipY;
   const result=new Float32Array(mesh.vertices.length*2);
   mesh.vertices.forEach(({p:[x,y],side,arm,fore,head},i)=>{
     let px=x,py=y;
     if(head){
       const dx=x-neck[0],dy=y-neck[1];
       px+=head*(dx*cs-dy*sn-dx);py+=head*(dx*sn+dy*cs-dy);
+    }
+    const torso=(1-arm)*(1-smooth(hipY-28,hipY+4,y));
+    if(torso){
+      const dy=py-hipY,dx=px;
+      px+=torso*(dx*torsoC-dy*torsoS-dx);py+=torso*(dx*torsoS+dy*torsoC-dy);
     }
     if(arm)for(let k=0;k<2;k++){
       const [a,b,c,s]=transforms[side][k],weight=arm*(k?fore:1-fore),dx=x-a[0],dy=y-a[1];

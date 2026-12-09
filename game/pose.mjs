@@ -22,20 +22,23 @@ export const walls = [
   {id:"salute",group:"advanced",name:"경례",arms:[[108,96],[-31,-147]],tilt:21,hint:"왼팔은 내리고 오른손은 관자놀이로! 고개는 오른쪽"},
   {id:"surfer",group:"advanced",name:"파도타기",arms:[[142,178],[-45,-126]],tilt:-23,hint:"왼팔은 낮게 펼치고 오른팔은 머리 위로 접어요. 고개는 왼쪽!"}
 ];
-export const practice={wall:walls.find(w=>w.id==="t"),seconds:5.5};
+export const practice={wall:walls.find(w=>w.id==="t"),seconds:5.5,beat:.55,beats:10,startBeat:0};
 export const levels={
-  easy:{name:"쉬움",visibleWalls:1,hint:"양팔 기본 동작",groups:["basic","basic","basic","basic","basic"],times:[5.8,5.5,5.2,5.0,4.8]},
-  normal:{name:"보통",visibleWalls:2,hint:"서로 다른 팔 동작과 고개 기울이기",groups:["basic","arms","arms","arms","tilt"],times:[4.6,4.3,4.0,3.7,3.4]},
-  hard:{name:"어려움",visibleWalls:3,hint:"빠른 팔·고개 조합",groups:["arms","tilt","advanced","advanced","advanced"],times:[3.6,3.3,3.0,2.7,2.5]}
+  easy:{name:"쉬움",bpm:100,beats:[10,9,8,7,6],visibleWalls:1,hint:"양팔 기본 동작",groups:["basic","basic","basic","basic","basic"]},
+  normal:{name:"보통",bpm:110,beats:[9,8,7,6,5],visibleWalls:2,hint:"서로 다른 팔 동작과 고개 기울이기",groups:["basic","arms","arms","arms","tilt"]},
+  hard:{name:"어려움",bpm:120,beats:[8,7,6,5,4],visibleWalls:3,hint:"빠른 팔·고개 조합",groups:["arms","tilt","advanced","advanced","advanced"]}
 };
 
 export function createCourse(level,random=Math.random){
   const used=new Set([practice.wall.id]);
+  const beat=60/level.bpm;
+  let startBeat=0;
   return level.groups.map((group,index)=>{
     const choices=walls.filter(w=>w.group===group && !used.has(w.id));
     const wall=choices[Math.floor(random()*choices.length)];
     used.add(wall.id);
-    return {wall,seconds:level.times[index]};
+    const beats=level.beats[index],gate={wall,seconds:beat*beats,beat,beats,startBeat};
+    startBeat+=beats;return gate;
   });
 }
 
@@ -94,6 +97,24 @@ export function template(id){
 }
 export function blend(a,b,t){
   return Object.fromEntries(Object.keys(a).map(k=>[k,point(a[k].x+(b[k].x-a[k].x)*t,a[k].y+(b[k].y-a[k].y)*t)]));
+}
+
+// Follow fast swings immediately, filtering jitter along each limb's shortest arc.
+export function easeBody(previous,target,dt){
+  if(!previous||!target)return target||previous;
+  const result={...target};
+  function follow(a,b){
+    const delta=((b-a+540)%360)-180;
+    return a+delta*(1-Math.exp(-dt/(Math.abs(delta)>26?.032:.062)));
+  }
+  for(const s of sides){
+    for(const [a,b] of [["s","e"],["e","w"]]){
+      const from=s+a,to=s+b;
+      result[to]=extend(result[from],follow(direction(previous[from],previous[to]),direction(target[from],target[to])),distance(target[from],target[to]));
+    }
+  }
+  if(previous.face&&target.face)result.face=extend(target.head,follow(headRoll(previous),headRoll(target)),distance(target.head,target.face));
+  return result;
 }
 
 function visible(p){
@@ -187,9 +208,9 @@ export class JointTracker{
 
 export class PoseHold{
   constructor(){this.reset();}
-  reset(){this.seconds=0;this.locked=false;this.last=null;this.lastGood=null;this.previousGood=false;}
+  reset(){this.locked=false;this.interrupt();}
+  interrupt(){this.seconds=0;this.last=null;this.lastGood=null;this.previousGood=false;}
   update(ok,now){
-    if(this.locked)return;
     const gap=this.last===null?Infinity:now-this.last;
     if(gap>420 || (!this.previousGood && now-this.lastGood>230))this.seconds=0;
     if(ok){
@@ -197,8 +218,23 @@ export class PoseHold{
       this.lastGood=now;
     }else if(now-this.lastGood>230)this.seconds=0;
     this.previousGood=ok;this.last=now;
-    this.locked=this.seconds>=.4;
+    if(this.seconds>=.4)this.locked=true;
   }
+  grade(now){
+    if(!this.locked)return "miss";
+    return this.previousGood && this.seconds>=.64 && now-this.lastGood<=210?"perfect":"pass";
+  }
+}
+
+export function gateTiming(gate,elapsed){
+  const remaining=Math.max(0,gate.seconds-elapsed);
+  const beatsLeft=Math.max(0,Math.ceil(remaining/gate.beat-1e-8));
+  return {remaining,beatsLeft,open:beatsLeft<=3,step:Math.floor((gate.startBeat+elapsed/gate.beat)*2+1e-8)};
+}
+
+export function wallAward(grade,previousCombo){
+  if(grade==="miss")return {grade,combo:0,points:0};
+  return {grade,combo:previousCombo+1,points:(grade==="perfect"?160:100)+25*previousCombo};
 }
 export function playerGuide(sample,id){
   return {cx:sample.cx,cy:sample.cy,pixelsPerUnit:sample.pixelsPerUnit,actual:sample.body,goal:goalFrom(sample.body,id)};

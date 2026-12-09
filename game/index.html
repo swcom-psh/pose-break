@@ -10,6 +10,7 @@
 </head>
 <body>
   <img id="winter-harbor" hidden alt="" src="assets/winter-harbor.webp">
+  <video id="webcam" class="inference-source" aria-hidden="true" tabindex="-1" autoplay playsinline muted></video>
   <img id="player-art" hidden alt="" src="assets/winter-player.webp">
   <section id="boot-message" role="status">
     <h2>포즈 돌파!</h2><p>게임을 여는 중입니다.</p>
@@ -39,21 +40,19 @@
         </div>
       </div>
       <div class="cover-foot">
-        <p class="format"><span>1인 플레이</span><span>연습 후 5개 벽 도전</span></p>
+        <p class="format"><span>1인 플레이</span><span>벽 5개 · 연속 돌파 콤보</span></p>
         <button id="home-options" class="options-link" aria-haspopup="dialog"><strong>도전 설정</strong><span class="selection"></span><i class="chevron" aria-hidden="true"></i></button>
       </div>
     </section>
     <section id="setup" class="screen panel-screen" hidden aria-labelledby="setup-title">
       <div class="setup-head"><p class="edition">플레이 준비</p><h2 id="setup-title">카메라 맞추기</h2></div>
       <div class="setup-grid">
-        <div class="scope" id="setup-cam"><video id="webcam" aria-label="실시간 거울 카메라" autoplay playsinline muted></video>
-          <canvas class="tracking-overlay" id="setup-joints" aria-hidden="true"></canvas>
-          <canvas id="capture-still" hidden aria-label="이번 참가자의 전신 촬영 장면"></canvas>
+        <div class="scope" id="setup-cam"><canvas id="portrait" aria-label="내 동작을 따라 하는 겨울 캐릭터"></canvas>
           <div class="lens-placeholder" aria-hidden="true"><i></i></div></div>
-        <div class="setup-info"><canvas id="portrait" hidden aria-label="내 캐릭터 미리보기"></canvas>
+        <div class="setup-info">
           <strong id="ready-status" role="status">카메라 준비 중…</strong><p id="ready-help"></p>
           <label id="device-label" hidden>사용할 웹캠<select id="devices"></select></label>
-          <button id="retry" class="primary" hidden>다시 연결</button><button id="retake" class="secondary" hidden>전신 다시 촬영</button>
+          <button id="retry" class="primary" hidden>다시 연결</button>
           <button id="setup-home" class="text-button">타이틀로 돌아가기</button>
         </div>
       </div>
@@ -62,27 +61,29 @@
       <canvas id="stage" aria-label="겨울 부두를 따라 차례로 다가오는 포즈 벽"></canvas>
       <div class="scoreboard">
         <div class="round-info"><strong id="round-label"></strong><div id="course-marks" aria-hidden="true"></div><small id="mode-label"></small></div>
-        <div class="time-score"><strong id="clock"></strong><span id="score"></span></div>
+        <div class="timing"><span id="timing-label">자세 보기</span><div id="runway"><span></span><i id="timing-cursor"></i></div></div>
+        <div class="time-score"><strong id="clock"></strong><span id="score"></span><b id="combo" hidden></b></div>
         <button id="pause" class="pause-button" aria-label="일시 정지" title="일시 정지"><i aria-hidden="true"></i></button>
       </div>
       <div id="verdict" class="verdict" role="status" hidden><strong id="verdict-title"></strong><small id="verdict-note"></small></div>
       <div id="lost" class="lost" hidden>위치 확인 중 · 시간 멈춤</div>
       <div class="pose-ticket">
         <div class="ticket-face"><canvas id="goal-preview" aria-label="따라 할 자세"></canvas></div>
-        <div class="ticket-copy"><span class="cue-label">이번 자세</span><b id="pose-name"></b><small id="head-cue" hidden></small><b id="feedback" aria-live="polite"></b>
+        <div class="ticket-copy"><span class="cue-label" id="cue-label">이번 자세</span><b id="pose-name"></b><small id="head-cue" hidden></small><b id="feedback" aria-live="polite"></b>
           <div class="hold"><span>자세 유지</span><div class="meter"><i id="meter"></i></div></div></div>
         <div id="upcoming" hidden><span>다음 벽</span><ol id="next-walls"></ol></div>
       </div>
       <div class="play-controls"><details id="assist"><summary>자세 비교</summary><div class="assist-panel">
         <section><b>포즈 맞추기</b><div class="compare-box"><canvas id="target" aria-label="목표 자세와 내 자세 비교"></canvas></div>
           <div class="legend"><span>● 목표</span><span>● 내 자세</span></div></section>
-        <section><b>내 웹캠</b><div class="cam-box" id="play-cam"><span id="demo-camera" hidden>자동 시범 · 웹캠 꺼짐</span><canvas class="tracking-overlay" id="play-joints" aria-hidden="true"></canvas></div></section>
+
       </div></details><button id="play-fullscreen" aria-label="전체 화면" title="전체 화면"><i class="expand" aria-hidden="true"></i></button></div>
     </section>
     <section id="result" class="screen panel-screen" hidden aria-labelledby="result-heading">
       <div class="result-ticket">
         <div class="result-main"><p class="edition" id="result-tag">도전 결과</p><h2 id="result-heading">도전 완료!</h2>
           <div class="big-score"><b id="total"></b><span>/ <b id="round-count"></b> 통과</span></div>
+          <p id="result-stats"></p>
           <button id="next" class="primary">다음 참가자 시작</button><button id="result-home" class="text-button">타이틀로 돌아가기</button></div>
         <div class="results-detail"><h3>벽별 기록</h3><ol id="results-list"></ol>
           <button id="result-options" class="options-link" aria-haspopup="dialog"><strong>다음 도전 설정</strong><span class="selection"></span><i class="chevron" aria-hidden="true"></i></button></div>
@@ -92,8 +93,6 @@
   <dialog id="options-modal" aria-labelledby="options-heading"><div class="sheet">
     <h2 id="options-heading">도전 설정</h2>
     <fieldset id="difficulty"><legend>난이도</legend><div id="difficulty-options"></div><p id="difficulty-hint" aria-live="polite"></p></fieldset>
-    <label id="character-choice" for="character-mode">화면 속 내 모습</label>
-    <select id="character-mode"><option value="winter">겨울 캐릭터 · 뒷모습</option><option value="camera">내 카메라 모습 · 정면</option></select>
     <button id="options-done" class="primary">설정 완료</button>
   </div></dialog>
   <dialog id="pause-modal" aria-labelledby="pause-heading"><div class="sheet"><h2 id="pause-heading">잠시 멈춤</h2>

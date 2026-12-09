@@ -1,8 +1,8 @@
 import {template, walls} from "./pose.mjs";
-import {drawAvatar, avatarJoints, demoProfile} from "./avatar.mjs";
-import {drawParticipant} from "./foreground.mjs";
+import {drawAvatar, avatarJoints} from "./avatar.mjs";
 
 const clamp=n=>Math.max(0,Math.min(1,n)),lerp=(a,b,t)=>a+(b-a)*t;
+const reducedMotion=globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
 function ellipse(c,x,y,rx,ry,color){c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,2*Math.PI);c.fill()}
 function context(canvas){
   const {width:w,height:h}=canvas.getBoundingClientRect();if(!w||!h)return;
@@ -31,7 +31,7 @@ function panel(profile,id){
   const ready=Boolean(document.getElementById("player-art")?.naturalWidth);
   const cache=gates.get(profile),saved=cache.get(id);
   if(saved && saved.ready===ready)return saved;
-  const legs=profile.photo?.legs||profile.legs,margin=profile.photo?.margin||13;
+  const legs=profile.legs,margin=13;
   const body=goals.get(id),{arms}=avatarJoints(profile,body),points=arms.flat().concat(legs.flat());
   const half=Math.max(111,...points.map(p=>Math.abs(p[0])+margin));
   const top=Math.min(-169,profile.shoulderY-2*profile.headH-16,...points.map(p=>p[1]-Math.max(16,margin)));
@@ -76,17 +76,13 @@ function panel(profile,id){
 function actor(c,x,y,u,profile,body,angle=0,tint){
   c.save();c.translate(x,y);c.rotate(angle);c.scale(u,u);drawAvatar(c,profile,body,tint);c.restore();
 }
-function rings(c,x,y,u,profile,body,check,headRequired,live){
+function rings(c,x,y,u,profile,body,check,headRequired){
   if(!check)return;
   const {arms,roll}=avatarJoints(profile,body);
   const ring=(cx,cy,r,ok)=>{if(ok)return;c.beginPath();c.arc(x+u*cx,y+u*cy,u*r,0,2*Math.PI);c.strokeStyle="#ffe3a0";c.lineWidth=Math.max(2,u*1.4);c.stroke()};
-  arms.forEach((arm,i)=>ring(...(live?.joints[i]||arm[2]),7,!check.bad.includes(i?"r":"l")));
+  arms.forEach((arm,i)=>ring(...arm[2],7,!check.bad.includes(i?"r":"l")));
   if(headRequired){
-    if(live){ring(...live.head,profile.headH+2,!check.head);}
-    else if(profile.photo){
-      const {head,neck}=profile.photo,dx=head[0]-neck[0],dy=head[1]-neck[1];
-      ring(neck[0]+dx*Math.cos(roll)-dy*Math.sin(roll),neck[1]+dx*Math.sin(roll)+dy*Math.cos(roll),profile.headH+2,!check.head);
-    }else ring(Math.sin(roll)*(profile.headH+3),profile.shoulderY-1-Math.cos(roll)*(profile.headH+3),profile.headH+2,!check.head);
+    ring(Math.sin(roll)*(profile.headH+3),profile.shoulderY-1-Math.cos(roll)*(profile.headH+3),profile.headH+2,!check.head);
   }
 }
 function depthAt(seconds){
@@ -94,7 +90,7 @@ function depthAt(seconds){
   return 1/(1+.20*t+.055*t*t);
 }
 export function wallDepth(progress){return depthAt((1-clamp(progress))*4);}
-export function stage(canvas,{profile,wall,body,live,check,progress,line:queue,outcome,after}){
+export function stage(canvas,{profile,wall,body,check,progress,line:queue,outcome,after,perfect=false,rush=0}){
   const box=context(canvas);if(!box)return;const {c,w,h}=box;
   winterStage(c,w,h);
   const tall=w/h<.82;
@@ -102,6 +98,17 @@ export function stage(canvas,{profile,wall,body,live,check,progress,line:queue,o
   const nearX=w*.50,farX=w*.69;
   const unit=Math.min(h*.00515,w*.0056);
   const line=queue||[{wall,remaining:(1-clamp(progress))*4}];
+  if(rush>0 && !reducedMotion?.matches){
+    // Edge trails expand out of the vanishing point without crossing the pose cue.
+    c.save();c.strokeStyle="#ffe9ae";c.lineCap="round";
+    for(let i=0;i<7;i++)for(const side of [-1,1]){
+      const p=(rush*.9+i/7)%1;
+      const x=lerp(w*.5,w*(.5+side*.65),.64+p*.36),y=h*(.14+i*.105);
+      c.globalAlpha=rush*(1-p)*.62;c.lineWidth=1+p*2;
+      c.beginPath();c.moveTo(x,y);c.lineTo(x+side*w*(.025+.075*p),(y-h*.46)*(.07+.12*p)+y);c.stroke();
+    }
+    c.restore();
+  }
   function paintWall(gate,depth,alpha=1){
     const prop=panel(profile,gate.wall.id);
     const y=lerp(.46,base,depth);
@@ -131,48 +138,31 @@ export function stage(canvas,{profile,wall,body,live,check,progress,line:queue,o
   if(submerged<1){
     c.save();if(falling){c.beginPath();c.rect(0,0,w,waterY+3);c.clip()}
     const ground=y+submerged*unit*175,rotation=falling?-fall*1.06:0;
-    if(profile.photo){
-      c.save();c.translate(x,ground);c.rotate(rotation);c.scale(unit,unit);drawParticipant(c,profile.photo,live);c.restore();
-    }else actor(c,x,ground,unit,profile,body||rest,rotation);
-    if(body&&!outcome)rings(c,x,y,unit,profile,body,check,wall.tilt!==undefined,live);c.restore();
+    actor(c,x,ground,unit,profile,body||rest,rotation);
+    if(body&&!outcome)rings(c,x,y,unit,profile,body,check,wall.tilt!==undefined);c.restore();
   }
   if(outcome==="pass" && after<.55)paintWall(line[0],1+after*1.4,clamp(1-after/.55));
+  if(outcome==="pass" && after<.46 && !reducedMotion?.matches){
+    const q=after/.46;
+    c.save();c.globalAlpha=(1-q)*.9;c.strokeStyle=perfect?"#ffe092":"#a7ffe0";
+    c.lineWidth=Math.max(1,unit*(1-q));c.beginPath();
+    c.ellipse(nearX,base*h,unit*(25+55*q),unit*(3+9*q),0,0,Math.PI*2);c.stroke();c.restore();
+  }
   if(falling&&after>.46)burst(c,splashX,waterY,unit,(after-.46)/.66);
 }
-export function comparison(canvas,profile,wall,body,check,live){
+export function comparison(canvas,profile,wall,body,check){
   const box=context(canvas);if(!box)return;const {c,w,h}=box,u=Math.min(w/227,h/215),x=w/2,y=h*.5+85*u;
   const goal=goals.get(wall.id);
   c.save();c.translate(x,y-70*u);c.scale(1.10,1.07);c.translate(-x,-y+70*u);actor(c,x,y,u,profile,goal,0,"#f5b42d");c.restore();
   if(body){
-    if(profile.photo&&live){
-      c.save();c.translate(x,y);c.scale(u,u);drawParticipant(c,profile.photo,live,"#076478");c.restore();
-    }else actor(c,x,y,u,profile,body,0,"#076478");
-    rings(c,x,y,u,profile,body,check,wall.tilt!==undefined,live);
+    actor(c,x,y,u,profile,body,0,"#076478");
+    rings(c,x,y,u,profile,body,check,wall.tilt!==undefined);
   }
-}
-export function mirrorJoints(canvas,sample,video,check){
-  const box=context(canvas);if(!box||!sample?.raw||!video.videoWidth)return;
-  const {c,w,h}=box;
-  const scale=Math.min(w/video.videoWidth,h/video.videoHeight);
-  c.save();
-  c.translate((w-video.videoWidth*scale)/2,(h-video.videoHeight*scale)/2);
-  c.scale(scale,scale);c.lineJoin="round";c.lineCap="round";
-  for(const s of ["l","r"]){
-    const joints=["s","e","w"].map(k=>sample.raw[s+k]);
-    c.strokeStyle=check?.bad.includes(s)?"#ffad75":"#85ffd3";
-    c.beginPath();joints.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));
-    c.lineWidth=2.2/scale;c.stroke();
-    for(const p of joints){
-      c.beginPath();c.arc(p.x,p.y,4.1/scale,0,2*Math.PI);c.fillStyle="#112936";c.fill();c.stroke();
-    }
-  }
-  c.restore();
 }
 export function portrait(canvas,profile,body=rest){
-  const box=context(canvas);if(!box)return;const {c,w,h}=box,u=Math.min(w/220,h/(profile===demoProfile?192:166));
+  const box=context(canvas);if(!box)return;const {c,w,h}=box,u=Math.min(w/220,h/192);
   ellipse(c,w/2,h*.92,u*40,u*4,"#a7d8c8");
-  if(profile.photo){c.save();c.translate(w/2,h*.91);c.scale(u,u);drawParticipant(c,profile.photo);c.restore();}
-  else actor(c,w/2,h*.91,u,profile,body);
+  actor(c,w/2,h*.91,u,profile,body);
 }
 // Fixed-size, high-contrast cue stays legible even while the physical gate is distant.
 export function goalPreview(canvas,wall){
