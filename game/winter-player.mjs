@@ -34,15 +34,24 @@ function sleeve(c,a,b,tint,lower){
   }
   c.restore();
 }
-function leg(c,side,tint){
+function placeSegment(c,restA,restB,a,b){
+  const angle=(p,q)=>Math.atan2(q[1]-p[1],q[0]-p[0]);
+  c.translate(...a);c.rotate(angle(a,b)-angle(restA,restB));c.translate(-restA[0],-restA[1]);
+}
+function leg(c,side,joints,tint){
+  const [hip,knee,ankle]=joints.map(([x,y])=>[x*side,y]);
+  const [h,k,a]=winterProportions.legs[1];
   c.save();c.scale(side,1);
+  c.save();placeSegment(c,h,k,hip,knee);
   shape(c,"M2 -65 Q9 -69 16 -62 L20 -38 Q19 -34 17 -32 Q13 -29 9 -33 L3 -50Z",tint||navy,tint?null:ink,1.15);
+  if(!tint)shape(c,"M13 -60 Q15 -61 16 -58 L19 -41 16 -39 13 -48Z","#486586");
+  c.restore();c.save();placeSegment(c,k,a,knee,ankle);
   shape(c,"M9 -36 Q12 -39 18 -37 Q21 -36 21 -32 L21 -11 18 -7 12 -10 10.7 -23Z",tint||"#354f70",tint?null:ink);
   if(!tint){
-    shape(c,"M13 -60 Q15 -61 16 -58 L19 -41 16 -39 13 -48Z","#486586");
     shape(c,"M10.5 -35 Q15 -38 20 -34 L19.6 -29 Q15 -31 11.5 -29Z","#203752");
     shape(c,"M17 -24 L20 -25 20 -16 17 -15Z","#67829a");
   }
+  c.restore();c.translate(ankle[0]-a[0],ankle[1]-a[1]);
   shape(c,"M11.6 -14 Q16 -15.5 21.7 -13 L22.8 -6 26 -3.5 Q28 -2 27.2 .3 Q22.2 2.7 11.4 1 L10 -1.4Z",tint||snow,tint?null:ink,1.1);
   if(!tint){
     shape(c,"M11 -4 Q17 -2.8 23.5 -5 L26 -3 26.6 -1.8 Q19.3 .5 10.7 -1Z","#bac8ca");
@@ -79,15 +88,15 @@ function helmet(c,tint){
   shape(c,"M5.1 -17.6 Q6.4 -18.1 6.8 -16.5 L6 -11.5 4.7 -11.3Z","#7d96a6");
 }
 export function drawWinterPlayer(c,joints,tint){
-  const {arms,lean,roll}=joints;
-  c.save();c.lineJoin="round";c.lineCap="round";
-  for(const side of [-1,1])leg(c,side,tint);
-  shape(c,"M-14 -66 Q0 -71 14 -66 L14 -58 Q9 -53 4 -53 L0 -58 -4 -53 -13 -57Z",tint||navy,tint?null:ink);
-  for(const [s,e] of arms)sleeve(c,s,e,tint,false);
+  const {arms,legs,drop,lean,roll}=joints;
+  c.save();c.translate(0,drop);c.lineJoin="round";c.lineCap="round";
+  legs.forEach((chain,i)=>leg(c,i?1:-1,chain,tint?.legs||tint));
+  shape(c,"M-14 -66 Q0 -71 14 -66 L14 -58 Q9 -53 4 -53 L0 -58 -4 -53 -13 -57Z",tint?.legs||tint||navy,tint?null:ink);
+  for(const [s,e] of arms)sleeve(c,s,e,tint?.arms||tint,false);
   c.save();c.translate(0,-63);c.rotate(lean);c.translate(0,63);
-  bodyShell(c,tint);
-  c.translate(0,-106);c.rotate(roll-lean);
-  helmet(c,tint);c.restore();
-  for(const [,e,w] of arms)sleeve(c,e,w,tint,true);
+  bodyShell(c,tint?.torso||tint);
+  c.translate(0,-109);c.rotate(roll-lean);c.scale(.91,.97);
+  helmet(c,tint?.head||tint);c.restore();
+  for(const [,e,w] of arms)sleeve(c,e,w,tint?.arms||tint,true);
   c.restore();
 }

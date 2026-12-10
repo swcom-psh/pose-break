@@ -30,31 +30,49 @@ function panel(profile,id){
   if(!gates.has(profile))gates.set(profile,new Map());
   const cache=gates.get(profile),saved=cache.get(id);
   if(saved)return saved;
-  const legs=profile.legs,margin=13;
-  const body=goals.get(id),{arms}=avatarJoints(profile,body),points=arms.flat().concat(legs.flat());
-  const half=Math.max(111,...points.map(p=>Math.abs(p[0])+margin));
-  const top=Math.min(-169,profile.shoulderY-2*profile.headH-16,...points.map(p=>p[1]-Math.max(16,margin)));
-  const bottom=Math.max(6,...arms.flat().map(p=>p[1]+margin),...legs.map(leg=>leg[2][1]+6));
-  const left=-half-6,upper=top-4,width=2*half+12,height=bottom-upper+3;
+  const wall=walls.find(w=>w.id===id),body=goals.get(id);
+  const {arms,legs,drop}=avatarJoints(profile,body);
+  const tips=arms.flat().concat(legs.flat());
+  const half=Math.max(89,...tips.map(p=>Math.abs(p[0])+15));
+  const left=-half-6,upper=Math.min(-151,...tips.map(p=>p[1]+drop-15))-12;
+  const width=-2*left,height=9-upper,right=left+width,lower=upper+height;
   const d=2.5,canvas=document.createElement("canvas");canvas.width=Math.ceil(width*d);canvas.height=Math.ceil(height*d);
   const c=canvas.getContext("2d");c.setTransform(d,0,0,d,-left*d,-upper*d);
-  const right=left+width,lower=upper+height;
-  c.beginPath();c.roundRect(left,upper,width,height,[4,4,1,1]);c.clip();
-  const coating=c.createLinearGradient(left,upper,right,lower);
-  coating.addColorStop(0,"rgba(252,253,255,.99)");
-  coating.addColorStop(1,"rgba(209,226,242,.96)");
-  c.fillStyle=coating;c.fillRect(left,upper,width,height);
-  c.strokeStyle="#52729c";c.lineWidth=1.4;c.strokeRect(left,upper,width,height);
-  c.fillStyle="#174cbb";c.fillRect(left,upper,width,4);c.fillRect(left,lower-3,width,3);
-  for(const edge of [left,right-3])c.fillRect(edge,upper,3,height);
-  c.fillStyle="#c2f44c";
-  for(const edge of [left,right-3])c.fillRect(edge,lower-17,3,11);
+  const contour=new Path2D();
+  let paint,shade,rim;
+  if(wall.group==="stance" || wall.group==="balance"){
+    // Low chamfers and a raised crown echo the snowy ridge around the track.
+    contour.moveTo(left,upper+48);contour.lineTo(left+23,upper+21);contour.lineTo(left+41,upper+21);
+    contour.lineTo(-18,upper+1);contour.lineTo(18,upper+1);contour.lineTo(right-41,upper+21);
+    contour.lineTo(right-23,upper+21);contour.lineTo(right,upper+48);
+    [paint,shade,rim]=["#b4e4cf","#76b09e","#245e59"];
+  }else if(wall.group==="stride" || wall.group==="tilt" || wall.group==="advanced"){
+    contour.moveTo(left,upper+48);contour.lineTo(left+43,upper+8);
+    contour.lineTo(right-13,upper+1);contour.lineTo(right,upper+14);
+    [paint,shade,rim]=["#ffd4a6","#e5a373","#8b4e37"];
+  }else{
+    contour.moveTo(left,upper+53);
+    contour.bezierCurveTo(left,upper+13,-50,upper+1,0,upper+1);
+    contour.bezierCurveTo(50,upper+1,right,upper+13,right,upper+53);
+    [paint,shade,rim]=["#acd6f3","#74a3d3","#365c93"];
+  }
+  const heel=wall.group==="stride" || wall.group==="tilt" || wall.group==="advanced"?23:6;
+  contour.lineTo(right,lower-heel);contour.lineTo(right-heel,lower);contour.lineTo(left+6,lower);contour.lineTo(left,lower-5);contour.closePath();
+  c.save();c.clip(contour);
+  const coating=c.createLinearGradient(0,upper,0,lower);
+  coating.addColorStop(0,paint);coating.addColorStop(1,shade);c.fillStyle=coating;c.fill(contour);
+  c.lineWidth=6;c.strokeStyle=rim;c.stroke(contour);c.lineWidth=1.3;c.strokeStyle="#edf7fa";c.stroke(contour);
+  for(const x of [left+4,right-13]){
+    c.fillStyle=rim;c.fillRect(x,lower-12,9,12);
+    c.fillStyle="#e9f5f1";c.fillRect(x,lower-12,9,2);
+  }
+  c.restore();
   const mask=document.createElement("canvas");mask.width=canvas.width;mask.height=canvas.height;
-  const g=mask.getContext("2d");g.setTransform(d,0,0,d,-left*d,-upper*d);drawAvatar(g,profile,body,"#325581");
+  const g=mask.getContext("2d");g.setTransform(d,0,0,d,-left*d,-upper*d);drawAvatar(g,profile,body,"#233c58");
   c.resetTransform();
   // The same avatar forms the hole, with a little clearance around each limb.
-  for(const radius of [4,2.4]){
-    c.globalCompositeOperation=radius===4?"source-over":"destination-out";
+  for(const radius of [2.8,1.4]){
+    c.globalCompositeOperation=radius===2.8?"source-over":"destination-out";
     for(let i=0;i<12;i++){const a=i*Math.PI/6;c.drawImage(mask,Math.cos(a)*radius*d,Math.sin(a)*radius*d)}
     c.drawImage(mask,0,0);
   }
@@ -67,9 +85,13 @@ function actor(c,x,y,u,profile,body,angle=0,tint){
 }
 function rings(c,x,y,u,profile,body,check,headRequired){
   if(!check)return;
-  const {arms,roll}=avatarJoints(profile,body);
+  const {arms,legs,drop,roll}=avatarJoints(profile,body);
+  y+=drop*u;
   const ring=(cx,cy,r,ok)=>{if(ok)return;c.beginPath();c.arc(x+u*cx,y+u*cy,u*r,0,2*Math.PI);c.strokeStyle="#ffe3a0";c.lineWidth=Math.max(2,u*1.4);c.stroke()};
   arms.forEach((arm,i)=>ring(...arm[2],7,!check.bad.includes(i?"r":"l")));
+  for(const [i,s] of ["l","r"].entries()){
+    if(check.badLegs?.includes(s))ring(...legs[i][1],7,false);
+  }
   if(headRequired){
     ring(Math.sin(roll)*(profile.headH+3),profile.shoulderY-1-Math.cos(roll)*(profile.headH+3),profile.headH+2,!check.head);
   }
@@ -98,7 +120,7 @@ export function stage(canvas,{profile,wall,body,check,progress,line:queue,outcom
     c.drawImage(prop.canvas,x+prop.left*size,y*h+prop.upper*size,prop.width*size,prop.height*size);
     if(gate.number){
       c.fillStyle="#1646ac";c.textAlign="left";c.font="800 "+Math.max(8,9*size)+"px system-ui";
-      c.fillText(String(gate.number).padStart(2,"0"),x+(prop.left+12)*size,y*h+(prop.upper+18)*size);
+      c.fillText(String(gate.number).padStart(2,"0"),x+(prop.left+31)*size,y*h+(prop.upper+36)*size);
     }
     c.restore();
   }
@@ -141,9 +163,9 @@ export function portrait(canvas,profile,body=rest){
 // Use the gameplay rig for the relative arm angles, head tilt and stance in every view.
 function poseLayout(wall) {
   const body=goals.get(wall.id);
-  const {arms}=avatarJoints(winterProfile,body);
-  const tips=arms.flat();
-  const top=Math.min(-145,...tips.map(p=>p[1]-9));
+  const {arms,legs,drop}=avatarJoints(winterProfile,body);
+  const tips=arms.flat().concat(legs.flat());
+  const top=drop+Math.min(-141,...tips.map(p=>p[1]-9));
   const half=Math.max(26,...tips.map(p=>Math.abs(p[0])+10));
   return {body,top,half};
 }
@@ -151,7 +173,7 @@ export function goalPreview(canvas,wall){
   const box=context(canvas);if(!box)return;
   const {c,w,h}=box,{body,top,half}=poseLayout(wall);
   const u=Math.min(w*.88/(2*half),h*.87/(4-top));
-  actor(c,w*.5,h*.5-(top+4)*u*.5,u,winterProfile,body,0,"#17333c");
+  actor(c,w*.5,h*.5-(top+4)*u*.5,u,winterProfile,body,0,{head:"#426c86",torso:"#29495c",arms:"#142e41",legs:wall.legs?"#1d57ae":"#29495c"});
 }
 export function lobbyPreview(canvas,wall){
   const box=context(canvas);if(!box)return;

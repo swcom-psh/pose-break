@@ -87,15 +87,15 @@ summary,#play-fullscreen{background:white;border-radius:20px;min-height:38px;hei
 #results-list canvas{width:45px;height:45px;border-radius:9px;background:var(--surface)}#results-list b{font-size:clamp(14px,1.3vw,19px)}#results-list span{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}#results-list .perfect span{color:#3c6524}
 dialog{color:var(--ink);width:min(430px,92vw);padding:0;border:0;border-radius:20px;box-shadow:0 20px 90px #12232b33}dialog::backdrop{background:#152d3866}.sheet{padding:clamp(22px,3vw,38px)}
 .sheet h2{font-size:30px;margin:0 0 20px}.sheet .primary{width:100%}.sheet .text-button{display:block;margin:6px auto 0}.sheet nav{justify-content:center;border-top:1px solid var(--line);margin-top:15px;padding-top:12px}
-fieldset{border:none;padding:0;margin:0 0 20px}legend{font-weight:750;font-size:14px;margin:0 0 8px}#difficulty-options{display:flex;gap:5px;padding:4px;background:var(--surface);border-radius:12px}
-#difficulty-options label{position:relative;flex:1;cursor:pointer}#difficulty-options input{position:absolute;opacity:0}#difficulty-options span{display:block;padding:10px 3px;border-radius:8px;text-align:center;font-weight:750}#difficulty-options input:checked+span{background:var(--ink);color:white}
-#difficulty-hint{margin:14px 0 0;line-height:1.55;font-size:14px;color:var(--muted)}
+fieldset{border:none;padding:0;margin:0 0 20px}legend{font-weight:750;font-size:14px;margin:0 0 8px}:is(#difficulty-options,.range-options){display:flex;gap:5px;padding:4px;background:var(--surface);border-radius:12px}
+:is(#difficulty-options,.range-options) label{position:relative;flex:1;cursor:pointer}:is(#difficulty-options,.range-options) input{position:absolute;opacity:0}:is(#difficulty-options,.range-options) span{display:block;padding:10px 3px;border-radius:8px;text-align:center;font-weight:750}:is(#difficulty-options,.range-options) input:checked+span{background:var(--ink);color:white}
+#difficulty-hint,#range-hint{margin:14px 0 0;line-height:1.55;font-size:14px;color:var(--muted)}
 @media(max-width:900px) and (orientation:portrait){
   :root{--page:min(90vw,600px)}.topbar{height:58px}.brand-mark{height:28px;width:28px}.utility{padding:6px 7px}.utility span{font-size:12px}
   .result-grid,.setup-grid{min-height:0;grid-template-columns:1fr;gap:20px;padding-block:22px}
   .setup-grid .scope{height:32svh}.panel-screen h2{margin:9px 0 15px}.final-score b{font-size:68px}#result-stats{margin:7px 0 14px}
   .coach{width:calc(100% - 2 * var(--edge));padding:11px 14px;bottom:var(--edge);display:grid;grid-template-columns:1.35fr 1fr;align-items:center;column-gap:14px}
-  .pose-instruction{gap:9px;grid-row:1/3}.pose-face{height:69px;flex-basis:51px}.pose-copy small{font-size:10px}#pose-name{font-size:17px}#feedback{font-size:11px;min-height:0}.tempo{border:0;padding:0;margin:0}.hold{margin:4px 0 0}
+  .pose-instruction{gap:9px;grid-row:1/3}.pose-face{height:76px;flex-basis:60px}.pose-copy small{font-size:10px}#pose-name{font-size:17px}#feedback{font-size:11px;min-height:0}.tempo{border:0;padding:0;margin:0}.hold{margin:4px 0 0}
   #mode-label{display:none}.round-info{gap:8px}.play-controls{bottom:auto;top:calc(clamp(48px,7.3svh,75px) + 9px)}#upcoming{top:calc(clamp(48px,7.3svh,75px) + 9px);right:auto;left:var(--edge);font-size:11px;max-width:54vw}
   .assist-panel{bottom:auto;top:calc(100% + 6px)}.verdict{top:17%}
 }
@@ -104,7 +104,7 @@ fieldset{border:none;padding:0;margin:0 0 20px}legend{font-weight:750;font-size:
     .scoreboard{height:40px}.pause-button{height:30px;width:30px}.coach{width:220px;padding:10px}.pose-face{height:56px;flex-basis:52px}.pose-instruction{gap:7px}#pose-name{font-size:17px}.tempo{margin-top:4px;padding-top:5px}.hold{margin-top:6px}.verdict{top:14%}
   .panel-screen h2{font-size:30px;margin:5px 0 12px}.final-score b{font-size:58px}#result-stats{margin:6px 0 12px}#results-list li{padding:3px 0;grid-template-columns:30px 1fr auto}#results-list canvas{width:30px;height:30px}
 }
-@media(max-width:360px) and (orientation:portrait){nav{gap:1px}.utility{gap:5px}.lobby{padding-block:15px}.home-actions{margin-top:10px}.coach{column-gap:9px}.pose-face{flex-basis:42px}.brand{gap:7px}.hold{font-size:10px}}
+@media(max-width:360px) and (orientation:portrait){nav{gap:1px}.utility{gap:5px}.lobby{padding-block:15px}.home-actions{margin-top:10px}.coach{column-gap:9px}.pose-face{flex-basis:51px}.brand{gap:7px}.hold{font-size:10px}}
 
 /* The starting grid shares the track, athlete and aperture with the live race. */
 #home{width:min(1560px,96vw)}

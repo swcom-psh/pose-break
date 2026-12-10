@@ -7,6 +7,8 @@ test("every named pose has a distinct scoring target",()=>{
   assert.equal(new Set(ids).size,ids.length);
   for(const target of walls){
     for(const actual of walls){
+      // Upper-body walls intentionally ignore stance on a full-body course.
+      if(actual.legs && !target.legs)continue;
       assert.equal(judge(template(actual.id),target.id).ok,actual===target,actual.id+" against "+target.id);
     }
   }
@@ -84,4 +86,15 @@ test("perfect requires measured hold at impact and a miss breaks the scoring str
     const wall=wallAward(grade,combo);combo=wall.combo;return wall;
   });
   assert.deepEqual(results.map(w=>w.points),[160,185,0,100,185]);
+});
+
+test("full-body courses introduce stance, stride and balance by difficulty",()=>{
+  for(const [i,level] of Object.values(levels).entries()){
+    for(const random of [()=>0,()=>.5,()=>.99]){
+      const full=createCourse(level,random,true);
+      assert.equal(full.filter(r=>r.wall.legs).length,i+1);
+      assert.equal(new Set(full.map(r=>r.wall.id)).size,5);
+      assert.equal(createCourse(level,random,false).some(r=>r.wall.legs),false);
+    }
+  }
 });

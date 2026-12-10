@@ -35,7 +35,7 @@
           <div class="pose-picker"><div><small>자세 미리보기</small><strong id="lobby-name" aria-live="polite"></strong></div>
             <div class="pager"><button id="pose-prev" aria-label="이전 자세">←</button><span id="pose-index"></span><button id="pose-next" aria-label="다음 자세">→</button></div>
           </div>
-          <button id="home-options" class="options-link" aria-haspopup="dialog"><span>난이도</span><strong class="selection"></strong><i class="chevron" aria-hidden="true"></i></button>
+          <button id="home-options" class="options-link" aria-haspopup="dialog"><span>도전 설정</span><strong class="selection"></strong><i class="chevron" aria-hidden="true"></i></button>
           <div class="home-actions">
             <button id="demo" class="secondary"><i class="triangle" aria-hidden="true"></i>시범 보기</button>
             <button id="start" class="primary">게임 시작 <i class="arrow" aria-hidden="true"></i></button>
@@ -86,13 +86,18 @@
           <p id="result-stats"><strong><b id="total"></b> / <b id="round-count"></b></strong> 통과 <span></span> 최고 <strong id="best-combo"></strong> 콤보</p>
           <button id="next" class="primary">다음 참가자 시작</button><button id="result-home" class="text-button">처음으로</button></div>
         <div class="results-detail"><h3>라운드 기록</h3><ol id="results-list"></ol>
-          <button id="result-options" class="options-link" aria-haspopup="dialog"><span>다음 난이도</span><strong class="selection"></strong><i class="chevron" aria-hidden="true"></i></button></div>
+          <button id="result-options" class="options-link" aria-haspopup="dialog"><span>다음 도전 설정</span><strong class="selection"></strong><i class="chevron" aria-hidden="true"></i></button></div>
       </div>
     </section>
   </main>
   <dialog id="options-modal" aria-labelledby="options-heading"><div class="sheet">
     <h2 id="options-heading">도전 설정</h2>
     <fieldset id="difficulty"><legend>난이도</legend><div id="difficulty-options"></div><p id="difficulty-hint" aria-live="polite"></p></fieldset>
+    <fieldset id="movement-range"><legend>동작 범위</legend><div class="range-options">
+      <label><input type="radio" name="range" value="auto" checked><span>자동</span></label>
+      <label><input type="radio" name="range" value="full"><span>전신</span></label>
+      <label><input type="radio" name="range" value="upper"><span>상체</span></label>
+    </div><p id="range-hint" aria-live="polite"></p></fieldset>
     <button id="options-done" class="primary">설정 완료</button>
   </div></dialog>
   <dialog id="pause-modal" aria-labelledby="pause-heading"><div class="sheet"><h2 id="pause-heading">잠시 멈춤</h2>

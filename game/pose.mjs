@@ -5,35 +5,38 @@ export const walls = [
   {id:"goal",group:"basic",name:"골대",arms:[[180,-90],[0,-90]],hint:"팔꿈치는 옆으로, 두 손은 위로!"},
   {id:"victory",group:"basic",name:"승리의 V",arms:[[-135,-135],[-45,-45]],hint:"양팔을 대각선 위로 활짝 펼쳐요!"},
   {id:"lowWings",group:"basic",name:"낮은 날개",arms:[[145,145],[35,35]],hint:"양팔을 펴서 사선 아래로 내려요!"},
-  {id:"cheer",group:"basic",name:"만세",arms:[[-94,-94],[-86,-86]],hint:"양팔을 머리 위로 곧게 뻗어요!"},
-  {id:"tray",group:"basic",name:"쟁반 들기",arms:[[96,180],[84,0]],hint:"팔꿈치는 허리 옆에, 두 손은 바깥으로!"},
-  {id:"cactus",group:"basic",name:"선인장",arms:[[142,-86],[38,-94]],hint:"팔꿈치는 사선 아래로 벌리고 두 손은 위로 세워요!"},
-  {id:"cross",group:"basic",name:"가슴 앞 X",arms:[[92,-30],[88,-150]],hint:"팔꿈치를 내리고 두 팔을 가슴 앞에서 X자로 겹쳐요!"},
-  {id:"heart",group:"arms",name:"머리 위 하트",arms:[[-114,-22],[-66,-158]],hint:"팔꿈치를 둥글게 벌려 머리 위로 하트!"},
-  {id:"archer",group:"arms",name:"활쏘기",arms:[[180,180],[0,-155]],hint:"왼팔은 옆으로 뻗고 오른손은 턱 쪽으로 당겨요!"},
-  {id:"wave",group:"arms",name:"한 손 인사",arms:[[108,94],[0,-85]],hint:"왼팔은 내리고 오른팔을 접어 손을 들어요!"},
-  {id:"robot",group:"arms",name:"로봇",arms:[[180,90],[0,-90]],hint:"양 팔꿈치를 벌리고 왼손은 아래, 오른손은 위!"},
-  {id:"phone",group:"tilt",name:"여보세요",arms:[[-166,-44],[0,0]],tilt:-23,hint:"왼쪽 귀에 전화! 고개도 화면 왼쪽으로"},
-  {id:"scales",group:"tilt",name:"기울어진 저울",arms:[[136,180],[-40,0]],tilt:22,hint:"왼팔은 낮게, 오른팔은 높게! 고개도 오른쪽으로"},
-  {id:"bolt",group:"advanced",name:"번개",arms:[[-145,-145],[8,-120]],tilt:23,hint:"왼팔은 대각선, 오른팔은 접고 고개는 오른쪽!"},
-  {id:"cat",group:"advanced",name:"고양이 발",arms:[[-143,82],[-37,98]],tilt:-21,hint:"팔꿈치를 올리고 손은 아래로! 고개는 왼쪽"},
-  {id:"disco",group:"advanced",name:"디스코",arms:[[141,6],[-50,-50]],tilt:-22,hint:"왼손은 허리, 오른팔은 사선 위! 고개는 왼쪽"},
-  {id:"compass",group:"advanced",name:"풍차",arms:[[-133,-133],[44,44]],tilt:22,hint:"왼팔은 사선 위, 오른팔은 사선 아래! 고개는 오른쪽"},
-  {id:"salute",group:"advanced",name:"경례",arms:[[108,96],[-31,-147]],tilt:21,hint:"왼팔은 내리고 오른손은 관자놀이로! 고개는 오른쪽"},
-  {id:"surfer",group:"advanced",name:"파도타기",arms:[[142,178],[-45,-126]],tilt:-23,hint:"왼팔은 낮게 펼치고 오른팔은 머리 위로 접어요. 고개는 왼쪽!"}
+  {id:"tray",group:"basic",name:"쟁반 들기",arms:[[125,-151],[55,-29]],hint:"팔꿈치를 낮게 벌리고 손을 바깥 위쪽으로 펼쳐요."},
+  {id:"cactus",group:"basic",name:"선인장",arms:[[140,-92],[40,-88]],hint:"팔꿈치를 낮게 벌리고 양손을 위로 세워요."},
+  {id:"wingtip",group:"basic",name:"한쪽 날개",arms:[[180,180],[55,55]],hint:"왼팔은 수평으로, 오른팔은 사선 아래로 뻗어요."},
+  {id:"beacon",group:"arms",name:"등대",arms:[[164,-98],[-46,-46]],hint:"왼쪽 팔꿈치를 벌려 손을 세우고 오른팔을 사선 위로 뻗어요."},
+  {id:"wave",group:"arms",name:"한 손 인사",arms:[[129,112],[0,-84]],hint:"왼팔은 아래로 펴고 오른쪽 팔꿈치를 옆으로 벌려 인사해요."},
+  {id:"robot",group:"arms",name:"신호등",arms:[[180,90],[0,-90]],hint:"두 팔꿈치를 옆으로 펴고 왼손은 아래, 오른손은 위로!"},
+  {id:"hook",group:"arms",name:"갈고리",arms:[[180,-96],[0,0]],hint:"왼팔을 옆으로 굽혀 세우고 오른팔은 수평으로 펴요."},
+  {id:"kite",group:"tilt",name:"연날리기",arms:[[-148,-176],[52,26]],tilt:23,hint:"왼손을 높이, 오른손을 낮게 펴고 고개는 오른쪽으로."},
+  {id:"scales",group:"tilt",name:"기울어진 저울",arms:[[136,175],[-35,-1]],tilt:-22,hint:"왼팔은 낮게, 오른팔은 높게! 고개는 왼쪽으로."},
+  {id:"bolt",group:"advanced",name:"번개",arms:[[-145,-145],[36,-78]],tilt:23,hint:"왼팔을 사선 위로 뻗고 오른쪽 팔꿈치를 낮춰요. 고개는 오른쪽!"},
+  {id:"bell",group:"advanced",name:"종 모양",arms:[[-165,88],[-15,92]],tilt:-21,hint:"팔꿈치를 양옆으로 높이 벌리고 손을 내려요. 고개는 왼쪽!"},
+  {id:"compass",group:"advanced",name:"풍차",arms:[[-133,-133],[44,44]],tilt:22,hint:"왼팔은 사선 위, 오른팔은 사선 아래! 고개는 오른쪽."},
+  {id:"switch",group:"advanced",name:"갈림길",arms:[[180,-91],[45,90]],tilt:-21,hint:"왼손은 높이 세우고 오른손은 아래로 내려요. 고개는 왼쪽."},
+  {id:"star",group:"stance",name:"눈별",arms:[[-141,-141],[-39,-39]],legs:[[125,113],[55,67]],legHint:"양발을 넓게 벌려요",hint:"팔을 V자로 펴고 두 발도 넓게 벌려 별을 만들어요."},
+  {id:"ski",group:"stance",name:"스키 턴",arms:[[155,167],[25,13]],legs:[[137,77],[43,103]],legHint:"양 무릎을 굽혀요",hint:"양손을 낮게 벌리고 발을 벌린 채 무릎을 바깥쪽으로 굽혀요."},
+  {id:"edgeL",group:"stride",name:"왼쪽 글라이드",arms:[[172,156],[-27,-55]],legs:[[137,128],[80,86]],legHint:"왼발을 옆으로 뻗어요",hint:"오른발로 서고 왼발은 옆으로 살짝 들어요. 오른손은 높이!"},
+  {id:"edgeR",group:"stride",name:"오른쪽 글라이드",arms:[[-153,-125],[8,24]],legs:[[100,94],[43,52]],legHint:"오른발을 옆으로 뻗어요",hint:"왼발로 서고 오른발은 옆으로 살짝 들어요. 왼손은 높이!"},
+  {id:"kneeL",group:"balance",name:"왼쪽 허들",arms:[[180,180],[0,-88]],legs:[[160,87],[85,88]],legHint:"왼쪽 무릎을 들어요",hint:"오른발로 서서 왼쪽 무릎을 옆으로 들어요. 오른손을 세워요."},
+  {id:"kneeR",group:"balance",name:"오른쪽 허들",arms:[[180,-92],[0,0]],legs:[[95,92],[20,93]],legHint:"오른쪽 무릎을 들어요",hint:"왼발로 서서 오른쪽 무릎을 옆으로 들어요. 왼손을 세워요."}
 ];
 export const practice={wall:walls.find(w=>w.id==="t"),seconds:5.5,beat:.55,beats:10,startBeat:0};
 export const levels={
-  easy:{name:"쉬움",bpm:100,beats:[10,9,8,7,6],visibleWalls:1,hint:"양팔 기본 동작",groups:["basic","basic","basic","basic","basic"]},
-  normal:{name:"보통",bpm:110,beats:[9,8,7,6,5],visibleWalls:2,hint:"서로 다른 팔 동작과 고개 기울이기",groups:["basic","arms","arms","arms","tilt"]},
-  hard:{name:"어려움",bpm:120,beats:[8,7,6,5,4],visibleWalls:3,hint:"빠른 팔·고개 조합",groups:["arms","tilt","advanced","advanced","advanced"]}
+  easy:{name:"쉬움",bpm:100,beats:[10,9,8,7,6],visibleWalls:1,hint:"양팔 기본 동작",groups:["basic","basic","basic","basic","basic"],fullGroups:["basic","stance","basic","basic","basic"]},
+  normal:{name:"보통",bpm:110,beats:[9,8,7,6,5],visibleWalls:2,hint:"서로 다른 팔 동작과 고개 기울이기",groups:["basic","arms","arms","arms","tilt"],fullGroups:["basic","stance","arms","stride","tilt"]},
+  hard:{name:"어려움",bpm:120,beats:[8,7,6,5,4],visibleWalls:3,hint:"빠른 팔·고개 조합",groups:["arms","tilt","advanced","advanced","advanced"],fullGroups:["stance","arms","stride","advanced","balance"]}
 };
 
-export function createCourse(level,random=Math.random){
+export function createCourse(level,random=Math.random,fullBody=false){
   const used=new Set([practice.wall.id]);
   const beat=60/level.bpm;
   let startBeat=0;
-  return level.groups.map((group,index)=>{
+  return (fullBody?level.fullGroups:level.groups).map((group,index)=>{
     const choices=walls.filter(w=>w.group===group && !used.has(w.id));
     const wall=choices[Math.floor(random()*choices.length)];
     used.add(wall.id);
@@ -79,6 +82,13 @@ function goalFrom(actual,id){
       goal[s+"f"]=extend(goal[s+"w"],lower+direction(wrist,hand)-direction(elbow,wrist),distance(wrist,hand));
     }
   }
+  if(hasLegs(actual)){
+    for(const [i,s] of sides.entries()){
+      const angles=pose.legs?.[i]||(i?[78,86]:[102,94]);
+      goal[s+"k"]=extend(actual[s+"h"],angles[0],distance(actual[s+"h"],actual[s+"k"]));
+      goal[s+"a"]=extend(goal[s+"k"],angles[1],distance(actual[s+"k"],actual[s+"a"]));
+    }
+  }
   if(pose.tilt!==undefined){
     const pivot=point((actual.ls.x+actual.rs.x)/2,(actual.ls.y+actual.rs.y)/2-.025);
     goal.head=rotate(actual.head,pivot,pose.tilt-(headRoll(actual)??0));
@@ -90,6 +100,9 @@ export function template(id){
   const body={head:point(0,-.60),face:point(.105,-.60),ls:point(-.19,-.34),rs:point(.19,-.34),
     lb:point(-.155,.02),rb:point(.155,.02)};
   for(const s of sides){
+    body[s+"h"]=body[s+"b"];
+    body[s+"k"]=extend(body[s+"h"],90,.44);
+    body[s+"a"]=extend(body[s+"k"],90,.43);
     body[s+"e"]=extend(body[s+"s"],90,.31);
     body[s+"w"]=extend(body[s+"e"],90,.30);
   }
@@ -108,8 +121,9 @@ export function easeBody(previous,target,dt){
     return a+delta*(1-Math.exp(-dt/(Math.abs(delta)>26?.032:.062)));
   }
   for(const s of sides){
-    for(const [a,b] of [["s","e"],["e","w"]]){
+    for(const [a,b] of [["s","e"],["e","w"],["h","k"],["k","a"]]){
       const from=s+a,to=s+b;
+      if(!previous[from]||!previous[to]||!target[from]||!target[to])continue;
       result[to]=extend(result[from],follow(direction(previous[from],previous[to]),direction(target[from],target[to])),distance(target[from],target[to]));
     }
   }
@@ -119,6 +133,9 @@ export function easeBody(previous,target,dt){
 
 function visible(p){
   return p && (p.visibility??1)>=.48 && p.x>.005 && p.x<.995 && p.y>.005 && p.y<.995;
+}
+export function hasLegs(body){
+  return !!(body?.lh&&body.lk&&body.la&&body.rh&&body.rk&&body.ra);
 }
 const centerPrompt="화면 가운데에서 카메라를 봐 주세요";
 // Select one torso by position and apparent size. Once play starts, require continuity.
@@ -167,6 +184,12 @@ export function readBody(marks,width,height){
   raw.lb=point(raw.ls.x+.08*span,bellyY);
   raw.rb=point(raw.rs.x-.08*span,bellyY);
   for(const [s,index] of [["l",19],["r",20]])if(visible(marks[index]))raw[s+"f"]=mirror(marks[index]);
+  const legMarks=[["lh",23],["rh",24],["lk",25],["rk",26],["la",27],["ra",28]];
+  if(legMarks.every(([,i])=>visible(marks[i])&&(marks[i].visibility??1)>=.60)){
+    const lower=Object.fromEntries(legMarks.map(([key,i])=>[key,mirror(marks[i])]));
+    if(sides.every(s=>distance(lower[s+"h"],lower[s+"k"])>span*.17 && distance(lower[s+"k"],lower[s+"a"])>span*.17))
+      Object.assign(raw,lower);
+  }
   // Optional face axis. The eyes or ears supply roll even when the hips are outside the image.
   for(const [l,r] of [[2,5],[7,8]]){
     if(!visible(marks[l])||!visible(marks[r]))continue;
@@ -189,11 +212,11 @@ export class JointTracker{
     const span=Math.max(.04,marks[11].x-marks[12].x);
     const filtered=marks.slice();
     let estimated=false;
-    for(const i of [0,2,5,7,8,11,12,13,14,15,16,19,20]){
+    for(const i of [0,2,5,7,8,11,12,13,14,15,16,19,20,23,24,25,26,27,28]){
       const p=marks[i],last=this.history[i],age=last?now-last.time:Infinity;
       const travel=p&&last?Math.hypot(p.x-last.x,(p.y-last.y)*height/width)/span:Infinity;
       const inFrame=p&&p.x>.005&&p.x<.995&&p.y>.005&&p.y<.995;
-      if(visible(p)||(inFrame&&age<=160&&p.visibility>=.35&&travel<.22)){
+      if((visible(p)&&(i<23||(p.visibility??1)>=.60))||(i<23&&inFrame&&age<=160&&p.visibility>=.35&&travel<.22)){
         const tau=travel>.16?0:50*(1-travel/.16);
         const a=age>240||tau<=0?1:1-Math.exp(-age/Math.max(1,tau));
         const x=last?last.x+(p.x-last.x)*a:p.x,y=last?last.y+(p.y-last.y)*a:p.y;
@@ -279,5 +302,14 @@ export function judge(body,id){
       which+"손을 "+(dx<0?"왼쪽":"오른쪽")+"으로 옮겨요";
   }
   if(bad.length===2)hint=pose.hint;
-  return {ok:!bad.length&&!head,bad,head,hint};
+  const badLegs=[];
+  if(pose.legs){
+    for(const [i,s] of sides.entries()){
+      if(!hasLegs(body)){badLegs.push(s);continue;}
+      const thigh=direction(body[s+"h"],body[s+"k"]),shin=direction(body[s+"k"],body[s+"a"]);
+      if(angleError(thigh,pose.legs[i][0])>19 || angleError(shin,pose.legs[i][1])>20)badLegs.push(s);
+    }
+    if(badLegs.length)hint=hasLegs(body)?pose.legHint:"무릎과 양쪽 발목을 화면 안에 넣어 주세요";
+  }
+  return {ok:!bad.length&&!head&&!badLegs.length,bad,badLegs,head,hint};
 }

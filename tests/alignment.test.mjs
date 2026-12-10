@@ -4,7 +4,7 @@ import {walls,template,judge,readBody,playerGuide,pickPlayer,headRoll,framingHin
 import {wallDepth} from "../game/art.mjs";
 import {avatarJoints,winterProfile} from "../game/avatar.mjs";
 
-function landmarks(id, {zoom=180,cx=320,cy=230,armScale=1}={}) {
+function landmarks(id, {zoom=180,cx=320,cy=230,armScale=1,legs=false}={}) {
   const b=template(id);
   for(const side of ["l","r"]){
     const shoulder=b[side+"s"];
@@ -18,6 +18,7 @@ function landmarks(id, {zoom=180,cx=320,cy=230,armScale=1}={}) {
   const pts=Array(33);
   for(const [key,index] of Object.entries({head:0,ls:11,rs:12,le:13,re:14,lw:15,rw:16}))
     pts[index]=mark(b[key]);
+  if(legs)for(const [key,index] of Object.entries({lh:23,rh:24,lk:25,rk:26,la:27,ra:28}))pts[index]=mark(b[key]);
   const angle=headRoll(b)*Math.PI/180;
   for(const [index,sign] of [[2,-1],[5,1],[7,-1],[8,1]]){
     const offset=(index<6?.042:.082)*sign;
@@ -33,8 +34,8 @@ test("small wrist jitter is damped while a raised arm tracks on its first observ
   start[15].x+=.002;
   const stable=tracker.read(start,640,360,35);
   assert.ok(stable.raw.lw.x>(1-start[15].x)*640 && stable.raw.lw.x<(1-before)*640);
-  const raised=landmarks("cheer"),next=tracker.read(raised,640,360,70);
-  near(next.raw.lw.y,raised[15].y*360);assert.equal(judge(next.body,"cheer").ok,true);
+  const raised=landmarks("victory"),next=tracker.read(raised,640,360,70);
+  near(next.raw.lw.y,raised[15].y*360);assert.equal(judge(next.body,"victory").ok,true);
 });
 test("a hidden wrist is drawable briefly, without turning it into a measurement",()=>{
   const tracker=new JointTracker(),p=landmarks("goal");
@@ -70,6 +71,21 @@ test("the winter character tracks both arms and shoulders without changing sleev
     }));
   }
 });
+test("every aperture leaves a visible strip of wall between the helmet and the distal sleeves",()=>{
+  for(const wall of walls){
+    const {arms,roll}=avatarJoints(winterProfile,template(wall.id));
+    const headX=15*Math.sin(roll),headY=-109-15*Math.cos(roll);
+    for(const [,elbow,wrist] of arms){
+      const dx=wrist[0]-elbow[0],dy=wrist[1]-elbow[1];
+      const along=((headX-elbow[0])*dx+(headY-elbow[1])*dy)/(dx*dx+dy*dy);
+      // The material covers a little beyond both joints, up to the mitten tip.
+      const t=Math.max(-.15,Math.min(1.4,along));
+      const distance=Math.hypot(elbow[0]+t*dx-headX,elbow[1]+t*dy-headY);
+      const gap=distance-15-6-2*2.8; // helmet, sleeve and both edges of the opening
+      assert.ok(gap>=6,wall.id+" leaves only "+gap.toFixed(1)+" units");
+    }
+  }
+});
 test("display easing crosses the angle wrap without swinging the arm through its opposite pose",()=>{
   const a=template("t"),b=template("t");
   a.le.y+=.012;b.le.y-=.012;
@@ -90,7 +106,7 @@ test("unreachable wall targets request reframing in source camera coordinates",(
   assert.ok(framingHint({...g,cx:12},640,360));
   assert.ok(framingHint({...g,cy:3},640,360));
 });
-for(const wall of walls){
+for(const wall of walls.filter(w=>!w.legs)){
   test(wall.id+" accepts an upper body with no hip or leg landmarks, aligned at different scales",()=>{
     for(const armScale of [.8,1,1.22])for(const zoom of [115,180,207]){
       const sample=readBody(landmarks(wall.id,{armScale,zoom}),640,360);
@@ -108,7 +124,7 @@ for(const wall of walls){
 }
 test("head walls require the correct mirror direction; missing eyes fall back to ears",()=>{
   for(const {id,tilt} of walls.filter(w=>w.tilt!==undefined)){
-    const p=landmarks(id);const opposite=landmarks(tilt>0?"phone":"bolt");
+    const p=landmarks(id);const opposite=landmarks(tilt>0?"scales":"bolt");
     for(const i of [2,5,7,8])p[i]=opposite[i];
     assert.equal(judge(readBody(p,640,360).body,id).head,true);
     const neutral=landmarks("t");
@@ -146,3 +162,27 @@ test("a smaller spectator directly behind the participant cannot take over scori
   assert.equal(pickPlayer([spectator],choice.anchor,true).marks,undefined);
   assert.equal(pickPlayer([spectator,player],choice.anchor,true).marks,player);
 });
+
+for(const wall of walls.filter(w=>w.legs)){
+  test(wall.id+" uses measured legs and leaves a support boot on the floor",()=>{
+    for(const zoom of [86,115,138]){
+      const options={zoom,cy:147,legs:true};
+      const marks=landmarks(wall.id,options),sample=readBody(marks,640,360);
+      assert.equal(judge(sample.body,wall.id).ok,true);
+      const live=avatarJoints(winterProfile,sample.body),goal=avatarJoints(winterProfile,template(wall.id));
+      near(Math.max(...live.legs.map(leg=>leg[2][1]))+live.drop,-9);
+      for(const [i,leg] of live.legs.entries())for(const [j,p] of leg.entries()){
+        near(p[0],goal.legs[i][j][0]);near(p[1],goal.legs[i][j][1]);
+      }
+      const neutral=landmarks("rest",options);
+      for(let i=23;i<=28;i++)marks[i]=neutral[i];
+      assert.equal(judge(readBody(marks,640,360).body,wall.id).ok,false);
+      const tracker=new JointTracker(),visible=landmarks(wall.id,options);
+      tracker.read(visible,640,360,0);
+      visible[28].visibility=.2;
+      const hidden=tracker.read(visible,640,360,30);
+      assert.equal(hidden.body.ra,undefined);
+      assert.equal(judge(hidden.body,wall.id).ok,false);
+    }
+  });
+}
