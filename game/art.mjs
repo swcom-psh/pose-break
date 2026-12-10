@@ -1,5 +1,5 @@
 import {template, walls} from "./pose.mjs";
-import {drawAvatar, avatarJoints} from "./avatar.mjs";
+import {drawAvatar, avatarJoints, winterProfile} from "./avatar.mjs";
 
 const clamp=n=>Math.max(0,Math.min(1,n)),lerp=(a,b,t)=>a+(b-a)*t;
 const reducedMotion=globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -16,7 +16,7 @@ function winterStage(c,w,h){
     const scale=Math.max(w/image.naturalWidth,h/image.naturalHeight);
     const iw=image.naturalWidth*scale,ih=image.naturalHeight*scale;
     c.drawImage(image,(w-iw)*.58,(h-ih)*.50,iw,ih);
-  }else{c.fillStyle="#11283b";c.fillRect(0,0,w,h);}
+  }else{c.fillStyle="#dfebef";c.fillRect(0,0,w,h);}
 }
 function burst(c,x,y,scale,q){
  if(q<0||q>1)return;
@@ -28,9 +28,8 @@ const goals=new Map(walls.map(w=>[w.id,template(w.id)])),rest=template("rest");
 const gates=new WeakMap();
 function panel(profile,id){
   if(!gates.has(profile))gates.set(profile,new Map());
-  const ready=Boolean(document.getElementById("player-art")?.naturalWidth);
   const cache=gates.get(profile),saved=cache.get(id);
-  if(saved && saved.ready===ready)return saved;
+  if(saved)return saved;
   const legs=profile.legs,margin=13;
   const body=goals.get(id),{arms}=avatarJoints(profile,body),points=arms.flat().concat(legs.flat());
   const half=Math.max(111,...points.map(p=>Math.abs(p[0])+margin));
@@ -39,29 +38,19 @@ function panel(profile,id){
   const left=-half-6,upper=top-4,width=2*half+12,height=bottom-upper+3;
   const d=2.5,canvas=document.createElement("canvas");canvas.width=Math.ceil(width*d);canvas.height=Math.ceil(height*d);
   const c=canvas.getContext("2d");c.setTransform(d,0,0,d,-left*d,-upper*d);
-  // Chamfered race gate. The seams, edge lamps and aperture share one surface.
-  const bevel=5,rt=left+width,bt=upper+height;
-  c.beginPath();c.moveTo(left+bevel,upper);c.lineTo(rt-bevel,upper);c.lineTo(rt,upper+bevel);
-  c.lineTo(rt,bt);c.lineTo(left,bt);c.lineTo(left,upper+bevel);c.closePath();c.clip();
-  const coating=c.createLinearGradient(left,upper,rt,bt);
-  coating.addColorStop(0,"#5293a2c9");coating.addColorStop(.32,"#245569b5");coating.addColorStop(1,"#153649cc");
+  const right=left+width,lower=upper+height;
+  c.beginPath();c.roundRect(left,upper,width,height,[4,4,1,1]);c.clip();
+  const coating=c.createLinearGradient(left,upper,right,lower);
+  coating.addColorStop(0,"rgba(252,253,255,.99)");
+  coating.addColorStop(1,"rgba(209,226,242,.96)");
   c.fillStyle=coating;c.fillRect(left,upper,width,height);
-  c.fillStyle="#cefff010";c.beginPath();c.moveTo(left,upper);c.lineTo(left+width*.63,upper);
-  c.lineTo(left+width*.34,bt);c.lineTo(left,bt);c.fill();
-  c.lineWidth=.24;c.strokeStyle="#a2e6ed38";
-  for(let i=12;i<width;i+=12){c.beginPath();c.moveTo(left+i,upper);c.lineTo(left+i,bt);c.stroke();}
-  for(let i=12;i<height;i+=12){c.beginPath();c.moveTo(left,upper+i);c.lineTo(rt,upper+i);c.stroke();}
-  c.strokeStyle="#102f41";c.lineWidth=4;c.strokeRect(left+1,upper+1,width-2,height-2);
-  c.strokeStyle="#82e5cf";c.lineWidth=.85;c.strokeRect(left+2.5,upper+2.5,width-5,height-5);
-  c.fillStyle="#a5c6c8";
-  for(let x=left+8;x<rt-6;x+=6)c.fillRect(x,bt-2.5,.5,1.4);
-  c.fillStyle="#ffa15d";
-  for(const edge of [left+2,rt-5]){
-    c.fillRect(edge,upper+11,3,20);c.fillRect(edge,bt-28,3,19);
-  }
-  c.fillStyle="#b5fff0";c.fillRect(-16,upper+1,32,1.5);
+  c.strokeStyle="#52729c";c.lineWidth=1.4;c.strokeRect(left,upper,width,height);
+  c.fillStyle="#174cbb";c.fillRect(left,upper,width,4);c.fillRect(left,lower-3,width,3);
+  for(const edge of [left,right-3])c.fillRect(edge,upper,3,height);
+  c.fillStyle="#c2f44c";
+  for(const edge of [left,right-3])c.fillRect(edge,lower-17,3,11);
   const mask=document.createElement("canvas");mask.width=canvas.width;mask.height=canvas.height;
-  const g=mask.getContext("2d");g.setTransform(d,0,0,d,-left*d,-upper*d);drawAvatar(g,profile,body,"#a6ffdf");
+  const g=mask.getContext("2d");g.setTransform(d,0,0,d,-left*d,-upper*d);drawAvatar(g,profile,body,"#325581");
   c.resetTransform();
   // The same avatar forms the hole, with a little clearance around each limb.
   for(const radius of [4,2.4]){
@@ -69,7 +58,7 @@ function panel(profile,id){
     for(let i=0;i<12;i++){const a=i*Math.PI/6;c.drawImage(mask,Math.cos(a)*radius*d,Math.sin(a)*radius*d)}
     c.drawImage(mask,0,0);
   }
-  const prop={canvas,left,upper,ready,width:canvas.width/d,height:canvas.height/d};
+  const prop={canvas,left,upper,width:canvas.width/d,height:canvas.height/d};
   cache.set(id,prop);
   return prop;
 }
@@ -90,57 +79,42 @@ function depthAt(seconds){
   return 1/(1+.20*t+.055*t*t);
 }
 export function wallDepth(progress){return depthAt((1-clamp(progress))*4);}
-export function stage(canvas,{profile,wall,body,check,progress,line:queue,outcome,after,perfect=false,rush=0}){
+export function stage(canvas,{profile,wall,body,check,progress,line:queue,outcome,after,perfect=false}){
   const box=context(canvas);if(!box)return;const {c,w,h}=box;
   winterStage(c,w,h);
   const tall=w/h<.82;
-  const base=tall?.77:.93;
-  const nearX=w*.50,farX=w*.69;
-  const unit=Math.min(h*.00515,w*.0056);
+  const base=tall?.76:.93;
+  const nearX=w*.50,farX=w*.62;
+  const unit=Math.min(h*.00515,w*(tall?.00625:.0056));
   const line=queue||[{wall,remaining:(1-clamp(progress))*4}];
-  if(rush>0 && !reducedMotion?.matches){
-    // Edge trails expand out of the vanishing point without crossing the pose cue.
-    c.save();c.strokeStyle="#ffe9ae";c.lineCap="round";
-    for(let i=0;i<7;i++)for(const side of [-1,1]){
-      const p=(rush*.9+i/7)%1;
-      const x=lerp(w*.5,w*(.5+side*.65),.64+p*.36),y=h*(.14+i*.105);
-      c.globalAlpha=rush*(1-p)*.62;c.lineWidth=1+p*2;
-      c.beginPath();c.moveTo(x,y);c.lineTo(x+side*w*(.025+.075*p),(y-h*.46)*(.07+.12*p)+y);c.stroke();
-    }
-    c.restore();
-  }
   function paintWall(gate,depth,alpha=1){
     const prop=panel(profile,gate.wall.id);
     const y=lerp(.46,base,depth);
-    // The harbor boardwalk bends left before reaching the near end.
-    const x=lerp(farX,nearX,depth)-w*.12*Math.sin(Math.PI*depth);
+    // The near approach arcs towards the player, revealing the queued gates on the outside.
+    const x=lerp(farX,nearX,depth)-w*.135*Math.sin(Math.PI*depth);
     const size=unit*Math.pow(depth,.82);
     c.save();c.globalAlpha=alpha;
     ellipse(c,x+size*7,y*h+size*4,prop.width*size*.49,size*3.5,"rgba(23,42,57,.25)");
     c.drawImage(prop.canvas,x+prop.left*size,y*h+prop.upper*size,prop.width*size,prop.height*size);
     if(gate.number){
-      c.fillStyle="#fff3da";c.textAlign="left";c.font="700 "+Math.max(8,8.2*size)+"px system-ui";
+      c.fillStyle="#1646ac";c.textAlign="left";c.font="800 "+Math.max(8,9*size)+"px system-ui";
       c.fillText(String(gate.number).padStart(2,"0"),x+(prop.left+12)*size,y*h+(prop.upper+18)*size);
     }
     c.restore();
   }
   for(let i=line.length-1;i>0;i--)paintWall(line[i],depthAt(line[i].remaining));
   const depth=depthAt(line[0].remaining);
-  const falling=outcome==="miss",fall=clamp(after/.78),submerged=falling?clamp((after-.48)/.34):0;
-  const splashX=Math.min(w*.92,nearX+w*.52),waterY=h*.95;
-  const x=falling?lerp(nearX,splashX,Math.sin(fall*Math.PI*.5)):nearX;
-  const y=falling?lerp(base*h,waterY,fall)-h*.14*Math.sin(fall*Math.PI):base*h;
+  const falling=outcome==="miss",fall=falling&&!reducedMotion?.matches?clamp(after/.63):0;
+  const skidX=nearX+w*.24;
+  const x=lerp(nearX,skidX,1-(1-fall)**2);
+  const y=base*h-h*.045*Math.sin(Math.PI*fall);
   if(!outcome)paintWall(line[0],depth);
   if(falling && after<.48)paintWall(line[0],1+after*.8,clamp(1-after/.48));
   const shadow=c.createRadialGradient(0,0,.1,0,0,1);
   shadow.addColorStop(0,"rgba(25,38,51,.43)");shadow.addColorStop(1,"rgba(25,38,51,0)");
-  c.save();c.translate(nearX+unit*8,base*h+unit);c.scale(unit*45,unit*5);c.fillStyle=shadow;c.fillRect(-1,-1,2,2);c.restore();
-  if(submerged<1){
-    c.save();if(falling){c.beginPath();c.rect(0,0,w,waterY+3);c.clip()}
-    const ground=y+submerged*unit*175,rotation=falling?-fall*1.06:0;
-    actor(c,x,ground,unit,profile,body||rest,rotation);
-    if(body&&!outcome)rings(c,x,y,unit,profile,body,check,wall.tilt!==undefined);c.restore();
-  }
+  c.save();c.translate(x+unit*8,base*h+unit);c.scale(unit*45,unit*5);c.fillStyle=shadow;c.fillRect(-1,-1,2,2);c.restore();
+  actor(c,x,y,unit,profile,body||rest,-.30*fall);
+  if(body&&!outcome)rings(c,x,y,unit,profile,body,check,wall.tilt!==undefined);
   if(outcome==="pass" && after<.55)paintWall(line[0],1+after*1.4,clamp(1-after/.55));
   if(outcome==="pass" && after<.46 && !reducedMotion?.matches){
     const q=after/.46;
@@ -148,7 +122,7 @@ export function stage(canvas,{profile,wall,body,check,progress,line:queue,outcom
     c.lineWidth=Math.max(1,unit*(1-q));c.beginPath();
     c.ellipse(nearX,base*h,unit*(25+55*q),unit*(3+9*q),0,0,Math.PI*2);c.stroke();c.restore();
   }
-  if(falling&&after>.46)burst(c,splashX,waterY,unit,(after-.46)/.66);
+  if(fall>0)burst(c,x,base*h,unit,after/.7);
 }
 export function comparison(canvas,profile,wall,body,check){
   const box=context(canvas);if(!box)return;const {c,w,h}=box,u=Math.min(w/227,h/215),x=w/2,y=h*.5+85*u;
@@ -164,24 +138,36 @@ export function portrait(canvas,profile,body=rest){
   ellipse(c,w/2,h*.92,u*40,u*4,"#a7d8c8");
   actor(c,w/2,h*.91,u,profile,body);
 }
-// Fixed-size, high-contrast cue stays legible even while the physical gate is distant.
+// Use the gameplay rig for the relative arm angles, head tilt and stance in every view.
+function poseLayout(wall) {
+  const body=goals.get(wall.id);
+  const {arms}=avatarJoints(winterProfile,body);
+  const tips=arms.flat();
+  const top=Math.min(-145,...tips.map(p=>p[1]-9));
+  const half=Math.max(26,...tips.map(p=>Math.abs(p[0])+10));
+  return {body,top,half};
+}
 export function goalPreview(canvas,wall){
   const box=context(canvas);if(!box)return;
-  const {c,w,h}=box,b=goals.get(wall.id);
-  const top=Math.min(b.head.y-.08,b.lw.y-.05,b.rw.y-.05,b.le.y-.05,b.re.y-.05);
-  const u=Math.min(w/1.84,h/(.46-top));
-  c.translate(w/2,(h-(.36-top)*u)/2-top*u);c.scale(u,u);c.lineCap="round";c.lineJoin="round";
-  function limb(points,color,width){
-    c.beginPath();points.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));
-    c.lineWidth=width;c.strokeStyle=color;c.stroke();
-  }
-  for(const side of ["l","r"]){
-    const s=b[side+"s"],e=b[side+"e"],hand=b[side+"w"],hip=b[side+"b"],k=side==="l"?-1:1;
-    limb([hip,{x:k*.19,y:.15},{x:k*.23,y:.32}],"#ede8d6",.075);
-    limb([s,e,hand],"#fff8e4",.083);ellipse(c,hand.x,hand.y,.052,.052,"#ffbba1");
-  }
-  c.fillStyle="#f8f3e7";c.beginPath();c.moveTo(b.ls.x,b.ls.y);c.lineTo(b.rs.x,b.rs.y);
-  c.lineTo(b.rb.x,b.rb.y);c.lineTo(b.lb.x,b.lb.y);c.closePath();c.fill();
-  c.save();c.translate(b.head.x,b.head.y+.057);c.rotate((wall.tilt||0)*Math.PI/180);
-  ellipse(c,0,0,.098,.122,"#fff7e5");limb([{x:-.052,y:-.018},{x:.055,y:-.018}],"#344ba2",.021);c.restore();
+  const {c,w,h}=box,{body,top,half}=poseLayout(wall);
+  const u=Math.min(w*.88/(2*half),h*.87/(4-top));
+  actor(c,w*.5,h*.5-(top+4)*u*.5,u,winterProfile,body,0,"#17333c");
+}
+export function lobbyPreview(canvas,wall){
+  const box=context(canvas);if(!box)return;
+  const {c,w,h}=box,{body,top,half}=poseLayout(wall);
+  const narrow=matchMedia("(max-width:900px) and (orientation:portrait)").matches;
+  const u=Math.min(w*(narrow?.65:.36)/(2*half),h*(narrow?.53:.78)/(4-top));
+  const floor=h*(narrow?.93:.92),x=w*(narrow?.40:.62);
+  const prop=panel(winterProfile,wall.id);
+  const gateSize=Math.min(w*(narrow?.49:.26)/prop.width,h*(narrow?.34:.47)/prop.height);
+  const gateX=w*(narrow?.72:.81),gateFloor=h*(narrow?.78:.70);
+  ellipse(c,gateX,gateFloor+2,prop.width*gateSize*.5,Math.max(2,gateSize*3),"#263e4b45");
+  c.drawImage(prop.canvas,gateX+prop.left*gateSize,gateFloor+prop.upper*gateSize,
+    prop.width*gateSize,prop.height*gateSize);
+  c.save();c.translate(x,floor);
+  c.lineWidth=Math.max(1,u*.65);c.strokeStyle="#eff7ffbb";
+  c.beginPath();c.ellipse(0,1,Math.min(w*.36,u*61),u*6,0,0,Math.PI*2);c.stroke();
+  ellipse(c,u*2,u, u*25,u*2.7,"#233c4b55");c.restore();
+  actor(c,x,floor,u,winterProfile,body);
 }

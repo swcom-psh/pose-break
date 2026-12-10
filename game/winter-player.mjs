@@ -1,133 +1,93 @@
-// Coordinates in the 1254px back-view illustration. All joints and the wall
-// silhouette use the same units as the painted character.
-const unit=142/1227,center=627,floor=1237;
-const point=(x,y)=>[(x-center)*unit,(y-floor)*unit];
-const arms=[[495,310,156],[759,944,1098]].map(([s,e,w])=>[point(s,263),point(e,278),point(w,284)]);
-const length=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
-const direction=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]);
-const smooth=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t);};
+// Athlete dimensions are in local units, measured upwards from the soles.
 export const winterProportions={
-  shoulder:Math.abs(arms[0][0][0])/.77,shoulderY:arms[0][0][1]-2,hip:13,hipY:point(center,621)[1],
-  headR:8,headH:11,arms:arms.map(([s,e,w])=>[length(s,e),length(e,w)]),
-  legs:[[533,518,504],[721,731,751]].map(([h,k,a])=>[point(h,621),point(k,888),point(a,1170)])
+  shoulder:21, shoulderY:-105, hip:13, hipY:-63, headR:11, headH:13,
+  arms:[[25,22],[25,22]],
+  legs:[[[-9,-62],[-15,-35],[-17,-9]],[[9,-62],[15,-35],[17,-9]]]
 };
 
-// A single continuous texture. Nearby vertices share weights across a joint,
-// so the sleeve bends with the elbow and the hood stays attached to the back.
-function geometry(){
-  const half=[0,120,170,245,274,295,314,335,356,410,441,457,474,492,510,528,551,580,606];
-  const xx=[...half,center,...half.map(x=>1254-x).reverse()];
-  const yy=[0,115,145,162,178,194,207,224,245,265,285,305,326,343,360,378,400,437,490,620,830,1050,1254];
-  const vertices=[],triangles=[];
-  for(const y of yy)for(const x of xx){
-    const side=x<center?0:1,dist=Math.abs(x-center);
-    const arm=smooth(89,171,dist)*smooth(157,209,y)*(1-smooth(341,411,y));
-    const fore=smooth(277,355,dist);
-    const head=1-smooth(144,200,y);
-    vertices.push({p:point(x,y),uv:[x/1254,y/1254],side,arm,fore,head});
-  }
-  for(let y=0;y<yy.length-1;y++)for(let x=0;x<xx.length-1;x++){
-    const a=y*xx.length+x,b=a+1,c=a+xx.length,d=c+1;
-    const near=Math.min(Math.abs(xx[x]-center),Math.abs(xx[x+1]-center));
-    if((yy[y+1]<157&&near>90)||(yy[y]>=360&&near>203))continue;
-    for(const ids of [[a,b,c],[b,d,c]]){
-      const order=ids.reduce((n,i)=>n+vertices[i].arm*(1+vertices[i].fore),0);
-      triangles.push({ids,order});
-    }
-  }
-  triangles.sort((a,b)=>a.order-b.order);
-  return {vertices,indices:new Uint16Array(triangles.flatMap(t=>t.ids))};
+const paths=new Map();
+function shape(c,outline,fill,line,width=.9){
+  let path=paths.get(outline);
+  if(!path){path=new Path2D(outline);paths.set(outline,path);}
+  c.fillStyle=fill;c.fill(path);
+  if(line){c.strokeStyle=line;c.lineWidth=width;c.stroke(path);}
 }
-const mesh=geometry(),neck=point(center,166);
-function transformPoints(joints){
-  const transforms=arms.map(([s,e,w],i)=>{
-    const [ss,ee,ww]=joints.arms[i];
-    return [[s,ss,direction(ss,ee)-direction(s,e)],[e,ee,direction(ee,ww)-direction(e,w)]]
-      .map(([a,b,r])=>[a,b,Math.cos(r),Math.sin(r)]);
-  });
-  const cs=Math.cos(joints.roll-joints.lean),sn=Math.sin(joints.roll-joints.lean);
-  const torsoC=Math.cos(joints.lean),torsoS=Math.sin(joints.lean),hipY=winterProportions.hipY;
-  const result=new Float32Array(mesh.vertices.length*2);
-  mesh.vertices.forEach(({p:[x,y],side,arm,fore,head},i)=>{
-    let px=x,py=y;
-    if(head){
-      const dx=x-neck[0],dy=y-neck[1];
-      px+=head*(dx*cs-dy*sn-dx);py+=head*(dx*sn+dy*cs-dy);
-    }
-    const torso=(1-arm)*(1-smooth(hipY-28,hipY+4,y));
-    if(torso){
-      const dy=py-hipY,dx=px;
-      px+=torso*(dx*torsoC-dy*torsoS-dx);py+=torso*(dx*torsoS+dy*torsoC-dy);
-    }
-    if(arm)for(let k=0;k<2;k++){
-      const [a,b,c,s]=transforms[side][k],weight=arm*(k?fore:1-fore),dx=x-a[0],dy=y-a[1];
-      px+=weight*(b[0]+c*dx-s*dy-x);py+=weight*(b[1]+s*dx+c*dy-y);
-    }
-    result[2*i]=px;result[2*i+1]=py;
-  });
-  return result;
-}
-const bounds={x:-109,y:-193,w:218,h:203},scale=3.5;
-function renderer(image){
-  const canvas=document.createElement("canvas");canvas.width=Math.ceil(bounds.w*scale);canvas.height=Math.ceil(bounds.h*scale);
-  const gl=canvas.getContext("webgl",{alpha:true,antialias:true,preserveDrawingBuffer:true,depth:false,stencil:false});
-  if(!gl)return null;
-  const program=gl.createProgram();
-  for(const [type,source] of [[gl.VERTEX_SHADER,`attribute vec2 p;attribute vec2 uv;varying vec2 st;
-    void main(){st=uv;gl_Position=vec4((p.x+109.)/109.-1.,1.-(p.y+193.)*2./203.,0.,1.);}`],
-    [gl.FRAGMENT_SHADER,`precision mediump float;varying vec2 st;uniform sampler2D art;
-    void main(){gl_FragColor=texture2D(art,st);}`]]){
-    const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(program,shader);
-  }
-  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null;
-  gl.useProgram(program);
-  function attribute(name,data,usage){
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,usage);
-    const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);return buffer;
-  }
-  attribute("uv",new Float32Array(mesh.vertices.flatMap(v=>v.uv)),gl.STATIC_DRAW);
-  const positions=attribute("p",mesh.vertices.length*8,gl.DYNAMIC_DRAW);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
-  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
-  for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
-  for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
-  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  return {canvas,paint(points){
-    if(gl.isContextLost())return false;
-    gl.bindBuffer(gl.ARRAY_BUFFER,positions);gl.bufferSubData(gl.ARRAY_BUFFER,0,points);
-    gl.clear(gl.COLOR_BUFFER_BIT);gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_SHORT,0);return true;
-  }};
-}
+const ink="#172a46",blue="#1753bc",bright="#377ae2",navy="#263c5a",snow="#f3f8f3",lime="#c9f04b";
 
-// Canvas-only machines draw the same connected triangles from the same artwork.
-function software(g,image,points){
-  const {vertices,indices}=mesh;
-  g.save();g.setTransform(scale,0,0,scale,-bounds.x*scale,-bounds.y*scale);
-  for(let n=0;n<indices.length;n+=3){
-    const a=indices[n],b=indices[n+1],c=indices[n+2];
-    const [ax,ay]=vertices[a].uv.map(v=>v*1254),[bx,by]=vertices[b].uv.map(v=>v*1254),[cx,cy]=vertices[c].uv.map(v=>v*1254);
-    const x=points[2*a],y=points[2*a+1],x1=points[2*b],y1=points[2*b+1],x2=points[2*c],y2=points[2*c+1];
-    const det=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
-    const m=((x1-x)*(cy-ay)-(x2-x)*(by-ay))/det,o=((x2-x)*(bx-ax)-(x1-x)*(cx-ax))/det;
-    const l=((y1-y)*(cy-ay)-(y2-y)*(by-ay))/det,p=((y2-y)*(bx-ax)-(y1-y)*(cx-ax))/det;
-    g.save();g.beginPath();g.moveTo(x,y);g.lineTo(x1,y1);g.lineTo(x2,y2);g.closePath();g.clip();
-    const left=Math.max(0,Math.floor(Math.min(ax,bx,cx))-1),top=Math.max(0,Math.floor(Math.min(ay,by,cy))-1);
-    const w=Math.min(1254,Math.ceil(Math.max(ax,bx,cx))+1)-left,h=Math.min(1254,Math.ceil(Math.max(ay,by,cy))+1)-top;
-    g.transform(m,l,o,p,x-m*ax-o*ay,y-l*ax-p*ay);g.drawImage(image,left,top,w,h,left,top,w,h);g.restore();
+// Draw each sleeve in its own joint coordinates. The overlapping cuffs cover
+// the elbow and wrist throughout their rotation, including when the arms fold.
+function sleeve(c,a,b,tint,lower){
+  const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+  c.save();c.translate(...a);c.rotate(Math.atan2(dy,dx));c.scale(length/(lower?22:25),1);
+  if(lower){
+    shape(c,"M-3 -5 Q4 -6 12 -4.7 L21 -3.6 Q23 0 21 3.7 L9 5.2 Q2 6 -3 4.6 Q-6 0 -3 -5Z",tint||blue,tint?null:ink);
+    if(!tint)shape(c,"M3 -4 Q10 -4.6 18 -3.4 L17 -1.4 4 .2Z",bright);
+    shape(c,"M16.4 -4.1 L21 -3.5 21 4 16 4.6Z",tint||navy);
+    shape(c,"M20 -3.4 Q23 -5 26 -4.3 Q30 -4 31 -.6 Q31 2.5 27.4 3.3 L25.3 3.6 Q23 6 20.6 5 L19 2.5Z",tint||lime,tint?null:ink,.8);
+    if(!tint)shape(c,"M25 -3.5 Q29 -3.4 30 -.6 L29.4 1 Q27.5 -1 24.5 -.9Z","#edff9c");
+  }else{
+    shape(c,"M-3 -6.2 Q2 -8.1 9 -7.2 L23.3 -5.4 Q28 -3.7 27 1.9 Q26 5.8 21.5 6.1 L6 7.8 Q-1 8.1 -4 4.4 Q-7 .1 -3 -6.2Z",tint||blue,tint?null:ink,1);
+    if(!tint){
+      shape(c,"M-2 -5.9 Q4 -7.3 10 -6.3 L17 -5.4 14.5 -2.1 2 -.6Z",bright);
+      shape(c,"M17.1 -5.3 L20.8 -4.9 17.6 5.3 13.9 5.7Z",snow);
+    }
   }
-  g.restore();
+  c.restore();
 }
-let gpu,layer,lastKey;
-export function drawWinterPlayer(ctx,image,joints,tint){
-  if(!layer){layer=document.createElement("canvas");layer.width=Math.ceil(bounds.w*scale);layer.height=Math.ceil(bounds.h*scale);gpu=renderer(image);}
-  const key=[...joints.arms.flat(2),joints.roll,tint||""].join(",");
-  if(key!==lastKey){
-    const g=layer.getContext("2d"),points=transformPoints(joints);
-    g.clearRect(0,0,layer.width,layer.height);
-    if(gpu?.paint(points))g.drawImage(gpu.canvas,0,0);else software(g,image,points);
-    if(tint){g.save();g.globalCompositeOperation="source-in";g.fillStyle=tint;g.fillRect(0,0,layer.width,layer.height);g.restore();}
-    lastKey=key;
+function leg(c,side,tint){
+  c.save();c.scale(side,1);
+  shape(c,"M2 -65 Q9 -69 16 -62 L20 -38 Q19 -34 17 -32 Q13 -29 9 -33 L3 -50Z",tint||navy,tint?null:ink,1.15);
+  shape(c,"M9 -36 Q12 -39 18 -37 Q21 -36 21 -32 L21 -11 18 -7 12 -10 10.7 -23Z",tint||"#354f70",tint?null:ink);
+  if(!tint){
+    shape(c,"M13 -60 Q15 -61 16 -58 L19 -41 16 -39 13 -48Z","#486586");
+    shape(c,"M10.5 -35 Q15 -38 20 -34 L19.6 -29 Q15 -31 11.5 -29Z","#203752");
+    shape(c,"M17 -24 L20 -25 20 -16 17 -15Z","#67829a");
   }
-  ctx.drawImage(layer,bounds.x,bounds.y,bounds.w,bounds.h);
+  shape(c,"M11.6 -14 Q16 -15.5 21.7 -13 L22.8 -6 26 -3.5 Q28 -2 27.2 .3 Q22.2 2.7 11.4 1 L10 -1.4Z",tint||snow,tint?null:ink,1.1);
+  if(!tint){
+    shape(c,"M11 -4 Q17 -2.8 23.5 -5 L26 -3 26.6 -1.8 Q19.3 .5 10.7 -1Z","#bac8ca");
+    shape(c,"M10.4 -1.8 Q17.7 -.3 26.9 -2 L27.3 .3 Q22.3 2.8 11.2 1Z",ink);
+    shape(c,"M12.4 -11.8 L20.8 -12.3 21.2 -9.6 12.2 -9.1Z",blue);
+  }
+  c.restore();
+}
+function bodyShell(c,tint){
+  shape(c,"M-10 -109 Q-15 -110 -20 -106 Q-23 -103 -20 -97 L-17 -78 -15 -62 Q-6 -57 0 -58 Q9 -57 15 -62 L17 -78 20 -97 Q23 -104 18 -107 Q14 -110 9 -109Z",tint||blue,tint?null:ink,1.3);
+  if(tint)return;
+  shape(c,"M-16 -105 Q-9 -110 -4 -108 L-6 -65 -13 -63 -16 -77Z",bright);
+  shape(c,"M12 -106 Q18 -107 18.8 -101 L15 -65 10 -63 11 -77Z","#123c8b");
+  shape(c,"M-15.3 -67 Q-.5 -63 15.3 -67 L15 -62 Q0 -57.3 -15 -62Z",navy);
+  shape(c,"M-16 -101 Q0 -105 16 -101 L12 -78 Q0 -73 -12 -78Z",snow,ink,.55);
+  shape(c,"M-15.2 -98 L-11.7 -96 -11 -81 -13 -80Z","#b5cece");
+  // An outlined zero and a slanted one form the race number on the back.
+  shape(c,"M-7 -95 Q-5 -97 -1 -96 L1 -95 -.6 -84.5 Q-1 -82 -4.6 -82 Q-9 -82 -9 -85Z M-5.1 -92.6 L-6.1 -86 -4 -85.4 -2.9 -92.8Z",ink);
+  shape(c,"M4 -95 L9 -96 6.7 -82.2 3.1 -82 4.8 -91.8 2.6 -91.3Z",ink);
+  shape(c,"M-8 -77 Q.2 -75 8 -77 L7.5 -75 -7.6 -75Z",lime);
+  // A folded hood and the rear number identify the skier's back at a distance.
+  shape(c,"M-12 -108.4 Q0 -112 12 -108.4 L11 -104.3 Q8.8 -99.5 0 -97.2 Q-8.9 -99.5 -11 -104.3Z","#244979",ink,.8);
+  shape(c,"M-10.2 -106 Q-4.8 -102.3 -.3 -100 L-1 -98.8 Q-7.5 -101 -10.2 -104.1Z","#4d77a1");
+}
+function helmet(c,tint){
+  shape(c,"M-8 2 Q-9 -1.5 -8.5 -6 L8.5 -6 Q9 -1 8 2 Q0 6 -8 2Z",tint||navy,tint?null:ink,.8);
+  shape(c,"M-13.3 -13 Q-13.7 -22 -8 -26 Q-4 -29.5 3 -29 Q11 -28 13 -21 Q15 -16 13 -9 L10 -4 Q7 -.5 0 -.2 Q-7 -.6 -10.6 -4.7 Q-14 -8 -13.3 -13Z",tint||snow,tint?null:ink,1.2);
+  if(tint)return;
+  shape(c,"M1 -28 Q8 -28 11.3 -22.5 Q14 -17 12.8 -11.2 Q12 -5.6 5 -3 L2 -6 Q10 -14 6 -22Z","#c0d3db");
+  shape(c,"M-9.6 -23.7 Q-7 -27.4 -4.4 -27.6 Q.6 -20.5 -.4 -7.8 L-4 -7.6 Q-3 -19.6 -9.6 -23.7Z",bright);
+  shape(c,"M-11.8 -9 Q-5 -5.8 1 -5.8 Q8.3 -5.6 12.3 -9 L11 -5.1 Q7 -.6 0 -.6 Q-7 -.8 -10.5 -4.8Z","#668098");
+  shape(c,"M-3.5 -6 L4 -6 3.4 -3 -3 -3Z",navy);
+  shape(c,"M-1.8 -5.3 L2.3 -5.3 1.8 -4.2 -1.7 -4.2Z",lime);
+  shape(c,"M5.1 -17.6 Q6.4 -18.1 6.8 -16.5 L6 -11.5 4.7 -11.3Z","#7d96a6");
+}
+export function drawWinterPlayer(c,joints,tint){
+  const {arms,lean,roll}=joints;
+  c.save();c.lineJoin="round";c.lineCap="round";
+  for(const side of [-1,1])leg(c,side,tint);
+  shape(c,"M-14 -66 Q0 -71 14 -66 L14 -58 Q9 -53 4 -53 L0 -58 -4 -53 -13 -57Z",tint||navy,tint?null:ink);
+  for(const [s,e] of arms)sleeve(c,s,e,tint,false);
+  c.save();c.translate(0,-63);c.rotate(lean);c.translate(0,63);
+  bodyShell(c,tint);
+  c.translate(0,-106);c.rotate(roll-lean);
+  helmet(c,tint);c.restore();
+  for(const [,e,w] of arms)sleeve(c,e,w,tint,true);
+  c.restore();
 }

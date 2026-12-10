@@ -1,5 +1,5 @@
-import {levels, practice, createCourse, approachingWalls, template, blend, judge, playerGuide, framingHint, PoseHold, gateTiming, wallAward, easeBody} from "./pose.mjs";
-import {stage, comparison, portrait, goalPreview} from "./art.mjs";
+import {walls, levels, practice, createCourse, approachingWalls, template, blend, judge, playerGuide, framingHint, PoseHold, gateTiming, wallAward, easeBody} from "./pose.mjs";
+import {stage, comparison, portrait, goalPreview, lobbyPreview} from "./art.mjs";
 import {winterProfile} from "./avatar.mjs";
 import {ArcadeAudio} from "./audio.mjs";
 import {Camera, errorMessage} from "./camera.mjs";
@@ -56,6 +56,18 @@ function show(name) {
   if(name!=="play")el("assist").open=false;
   view=name; for(const key of screens) el(key).hidden=key!==name;
 }
+const lobbyWalls=["victory","goal","archer","robot","scales"].map(id=>walls.find(wall=>wall.id===id));
+let lobbyIndex=0;
+function showLobbyPose(step=0){
+  lobbyIndex=(lobbyIndex+step+lobbyWalls.length)%lobbyWalls.length;
+  const wall=lobbyWalls[lobbyIndex];
+  setText("lobby-name",wall.name);setText("pose-index",(lobbyIndex+1)+" / "+lobbyWalls.length);
+  lobbyPreview(el("lobby-pose"),wall);
+}
+el("pose-prev").onclick=()=>showLobbyPose(-1);
+el("pose-next").onclick=()=>showLobbyPose(1);
+new ResizeObserver(()=>{if(view==="home")showLobbyPose();}).observe(el("lobby-pose"));
+showLobbyPose();
 function resetHold(){hold.reset();missingSince=null;}
 function resetCharacter(){
   body=null;displayBody=null;check=null;
@@ -64,7 +76,7 @@ function resetCharacter(){
 function home() {
   connection++;camera.stop();resetCharacter();audio.stop();ready=0;returning=false;paused=false;demo=false;
   if(el("pause-modal").open)el("pause-modal").close();
-  show("home");el("start").focus({preventScroll:true});
+  show("home");showLobbyPose();el("start").focus({preventScroll:true});
 }
 function setupFailure(error) {
   el("setup-cam").classList.remove("camera-ready");
@@ -87,8 +99,9 @@ async function updateDevices(token) {
 async function setup(id="") {
   const token=++connection;
   ready=0;setupIssue="";demo=false;audio.stop();show("setup");
+  portrait(el("portrait"),winterProfile);
   el("setup-cam").classList.remove("camera-ready");
-  setText("setup-title","캐릭터와 동작 맞추기");
+  setText("setup-title","카메라 맞추기");
   el("retry").hidden=true;el("device-label").hidden=true;
   setText("ready-status","카메라 준비 중…");
   setText("ready-help","카메라 사용을 허용해 주세요. 가운데 선 한 사람의 동작을 읽습니다.");
@@ -138,7 +151,7 @@ function playRound(carry=0) {
     const label=document.createElement("li");label.textContent=wall.name;return label;
   }));
   el("upcoming").hidden=next.length===0;
-  setText("mode-label",(demo?"자동 시범":"겨울 캐릭터")+" · "+level.name);
+  setText("mode-label",demo?"시범 · "+level.name:level.name);
   audio.start();glimpse=0;
 }
 function launch(isDemo) {
@@ -155,7 +168,7 @@ function finishWall() {
     outcomes.push(verdict);el("course-marks").children[round].className=win?"passed":"missed";
   }
   resultReason=round<0?"이제 실전이에요!":win?"+"+points+"점"+(combo>1?" · "+combo+" 콤보":""):(check?.hint||currentWall().hint);
-  setText("verdict-title",grade==="perfect"?"퍼펙트!":win?"돌파!":"풍덩!");
+  setText("verdict-title",grade==="perfect"?"퍼펙트!":win?"돌파!":"미스!");
   setText("verdict-note",resultReason);el("verdict").className="verdict "+grade;el("verdict").hidden=false;
   showScore();audio.effect(grade);resultTime=verdictDuration();
   if(course[round+1]){
@@ -167,7 +180,8 @@ function finishWall() {
 function finishGame() {
   camera.stop();resetCharacter();audio.stop();audio.effect("finish");show("result");
   const total=outcomes.filter(w=>w.grade!=="miss").length;
-  setText("result-stats",score()+"점 · 최고 "+Math.max(0,...outcomes.map(w=>w.combo))+" 콤보");
+  setText("final-points",String(score()));
+  setText("best-combo",String(Math.max(0,...outcomes.map(w=>w.combo))));
   setText("result-tag",level.name+" · "+(demo?"자동 시범 결과":"도전 결과"));
   setText("result-heading",total===course.length?"퍼펙트 돌파!":"도전 완료!");
   setText("round-count",String(course.length));
@@ -319,7 +333,7 @@ function updatePlay(now,dt) {
   el("meter").style.transform="scaleX("+(verdict?0:Math.min(1,hold.seconds/.4))+")";
   const line=round<0?[{wall,remaining:timing.remaining}]:approachingWalls(course,round,elapsed+after,level.visibleWalls);
   displayBody=demo?body:easeBody(displayBody,body,dt);
-  stage(el("stage"),{profile:winterProfile,wall,body:displayBody,check,line,outcome,after,perfect:verdict?.grade==="perfect",rush:!verdict&&timing.open?1-timing.remaining/(3*gate.beat):0});
+  stage(el("stage"),{profile:winterProfile,wall,body:displayBody,check,line,outcome,after,perfect:verdict?.grade==="perfect"});
   if(el("assist").open)comparison(el("target"),winterProfile,targetOnCard(),displayBody,verdict?null:check);
 }
 function frame(now) {
