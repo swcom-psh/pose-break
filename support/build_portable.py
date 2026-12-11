@@ -76,6 +76,8 @@ def build():
         return f'src="data:image/webp;base64,{image}"'
     html = re.sub(r'src="assets/([\w-]+\.webp)"', embed_image, html)
     css = (GAME / "style.css").read_text(encoding="utf-8")
+    font = encoded((GAME / "assets/BlackHanSans-Regular.ttf").read_bytes())
+    css = css.replace("assets/BlackHanSans-Regular.ttf", "data:font/ttf;base64," + font)
     html = html.replace('<link rel="stylesheet" href="style.css">', "<style>" + css + "</style>")
     credits = "\n\n".join(path.read_text(encoding="utf-8") for path in (
         GAME / "vendor/CREDITS.txt", GAME / "vendor/LICENSE.txt", GAME / "assets/FONT-LICENSE.txt"))

@@ -71,7 +71,7 @@ test("the winter character tracks both arms and shoulders without changing sleev
     }));
   }
 });
-test("every aperture leaves a visible strip of wall between the helmet and the distal sleeves",()=>{
+test("every aperture leaves a visible strip of wall between the head and the distal sleeves",()=>{
   for(const wall of walls){
     const {arms,roll}=avatarJoints(winterProfile,template(wall.id));
     const headX=15*Math.sin(roll),headY=-109-15*Math.cos(roll);
@@ -81,7 +81,7 @@ test("every aperture leaves a visible strip of wall between the helmet and the d
       // The material covers a little beyond both joints, up to the mitten tip.
       const t=Math.max(-.15,Math.min(1.4,along));
       const distance=Math.hypot(elbow[0]+t*dx-headX,elbow[1]+t*dy-headY);
-      const gap=distance-15-6-2*2.8; // helmet, sleeve and both edges of the opening
+      const gap=distance-15-6-2*2.8; // head, sleeve and both edges of the opening
       assert.ok(gap>=6,wall.id+" leaves only "+gap.toFixed(1)+" units");
     }
   }

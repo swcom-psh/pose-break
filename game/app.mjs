@@ -55,7 +55,7 @@ el("movement-range").onchange=()=>{setText("range-hint",rangeCopy[movementRange(
 el("movement-range").onchange();
 const options=el("options-modal");
 for(const id of ["home-options","result-options"])el(id).onclick=()=>options.showModal();
-el("options-done").onclick=()=>options.close();
+el("options-done").onclick=el("options-close").onclick=()=>options.close();
 const settings=document.querySelector(".topbar nav");
 const topbar=document.querySelector(".topbar");
 function show(name) {
@@ -70,15 +70,31 @@ function show(name) {
   view=name; for(const key of screens) el(key).hidden=key!==name;
 }
 const lobbyWalls=[...walls.filter(w=>w.legs),...walls.filter(w=>!w.legs)];
+const gallery=el("pose-modal");
 let lobbyIndex=0;
 function showLobbyPose(step=0){
   lobbyIndex=(lobbyIndex+step+lobbyWalls.length)%lobbyWalls.length;
   const wall=lobbyWalls[lobbyIndex];
   setText("lobby-name",wall.name);setText("pose-index",(lobbyIndex+1)+" / "+lobbyWalls.length);
-  lobbyPreview(el("lobby-pose"),wall);
+  goalPreview(el("lobby-pose"),wall);
+  if(gallery.open){
+    setText("pose-title",wall.name);
+    setText("pose-count",(wall.legs?"전신":"상체")+" · "+(lobbyIndex+1)+" / "+lobbyWalls.length);
+    setText("pose-tip",wall.hint);
+    lobbyPreview(el("study-canvas"),wall);
+  }
 }
-el("pose-prev").onclick=()=>showLobbyPose(-1);
-el("pose-next").onclick=()=>showLobbyPose(1);
+el("pose-prev").onclick=el("study-prev").onclick=()=>showLobbyPose(-1);
+el("pose-next").onclick=el("study-next").onclick=()=>showLobbyPose(1);
+el("pose-open").onclick=()=>{gallery.showModal();showLobbyPose();};
+el("pose-close").onclick=()=>gallery.close();
+gallery.addEventListener("keydown",event=>{
+  if(event.key==="ArrowRight"||event.key==="ArrowLeft"){
+    event.preventDefault();showLobbyPose(event.key==="ArrowRight"?1:-1);
+  }
+});
+new ResizeObserver(()=>{if(gallery.open)showLobbyPose();}).observe(el("study-canvas"));
+el("ice-surface").addEventListener("load",()=>{if(gallery.open)showLobbyPose();});
 new ResizeObserver(()=>{if(view==="home")showLobbyPose();}).observe(el("lobby-pose"));
 showLobbyPose();
 function resetHold(){hold.reset();missingSince=null;}
@@ -243,7 +259,7 @@ el("pause").onclick=pause;el("resume").onclick=resume;
 el("pause-modal").addEventListener("cancel",e=>{e.preventDefault();resume();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();});
 document.addEventListener("keydown",e=>{
-  if(options.open||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==="SELECT")return;
+  if(options.open||gallery.open||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==="SELECT")return;
   if(e.key.toLowerCase()==="m"){toggleSound();return;}
   if(e.key.toLowerCase()==="f"){e.preventDefault();void fullScreen();return;}
   if(e.code==="Space" && !["INPUT","SUMMARY","BUTTON"].includes(e.target.tagName) && !settings.contains(e.target) && (view==="play"||["home","result"].includes(view))){
@@ -292,6 +308,7 @@ function playBeat(gate,at){
   lastStep=step;
   audio.pulse(step,gate.beat,at<gate.seconds && beatsLeft<=3 && step%2===0);
 }
+const beatLights=[...document.querySelectorAll(".beats i")];
 function updatePlay(now,dt) {
   const gate=currentRound(),{wall,seconds:length}=gate;
   let fresh=false,issue="";
@@ -339,6 +356,7 @@ function updatePlay(now,dt) {
   el("play").dataset.phase=phase;
   const signal=verdict?(course[round+1]?"다음 자세 준비":"도전 완료"):timing.open?["","하나","둘","셋"][timing.beatsLeft]+" · 유지!":"자세 보기";
   setText("timing-label",signal);
+  for(const [i,beat] of beatLights.entries())beat.classList.toggle("on",i<timing.beatsLeft);
   el("timing-cursor").style.left=Math.min(100,100*elapsed/length)+"%";
   let hint=wall.hint;
   if(glimpse>=.55 && check){
@@ -352,7 +370,7 @@ function updatePlay(now,dt) {
   if(!issue)glimpse+=dt;
   el("meter").style.transform="scaleX("+(verdict?0:Math.min(1,hold.seconds/.4))+")";
   const line=round<0?[{wall,remaining:timing.remaining}]:approachingWalls(course,round,elapsed+after,level.visibleWalls);
-  displayBody=demo?body:easeBody(displayBody,body,dt);
+  if(el("lost").hidden)displayBody=easeBody(displayBody,body,dt);
   stage(el("stage"),{profile:winterProfile,wall,body:displayBody,check,line,outcome,after,perfect:verdict?.grade==="perfect"});
   if(el("assist").open)comparison(el("target"),winterProfile,targetOnCard(),displayBody,verdict?null:check);
 }
@@ -366,4 +384,5 @@ function frame(now) {
 }
 window.addEventListener("pagehide",home);
 document.getElementById("boot-message")?.remove();
+document.body.dataset.view=view;
 requestAnimationFrame(frame);
