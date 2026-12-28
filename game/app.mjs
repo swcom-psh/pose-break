@@ -4,6 +4,8 @@ import {winterProfile} from "./avatar.mjs";
 import {ArcadeAudio} from "./audio.mjs";
 import {Camera, errorMessage} from "./camera.mjs";
 
+import {matchStats,recordScore,resultTitle} from "./match.mjs";
+
 const el = id => document.getElementById(id);
 const camera=new Camera(el("webcam")), audio=new ArcadeAudio();
 const screens=["home","setup","play","result"];
@@ -21,7 +23,10 @@ const rangeCopy={
   full:"무릎과 양쪽 발목까지 보이게 서 주세요. 다리 자세도 점수에 들어가요.",
   upper:"얼굴과 양팔로 플레이해요. 앉아서도 참여할 수 있어요."
 };
+let player=0,firstResults=[];
+const activeRange=()=>player===2?(fullCourse?"full":"upper"):movementRange();
 function selectCourse(full){
+  if(player===2)return;
   fullCourse=full;
   course=createCourse(level,Math.random,full);
 }
@@ -71,6 +76,16 @@ function show(name) {
 }
 const lobbyWalls=[...walls.filter(w=>w.legs),...walls.filter(w=>!w.legs)];
 const gallery=el("pose-modal");
+const duel=el("duel-modal");
+el("duel").onclick=()=>{
+  setText("duel-level",selectedLevel().name+" · "+el("movement-range").querySelector("input:checked + span").textContent);
+  setText("match-guide",movementRange()==="auto"?"1P의 준비 자세로 두 사람의 코스가 정해져요. 2P는 잠시 카메라 옆에 서 주세요.":"카메라 앞에 1P만 서 주세요. 첫 경기가 끝나면 자리를 바꿔요.");
+  duel.showModal();
+  goalPreview(el("duel-a"),walls.find(w=>w.id==="kneeL"));
+  goalPreview(el("duel-b"),walls.find(w=>w.id==="kneeR"));
+};
+el("duel-close").onclick=()=>duel.close();
+el("duel-start").onclick=()=>{duel.close();launch(false,1);};
 let lobbyIndex=0;
 function showLobbyPose(step=0){
   lobbyIndex=(lobbyIndex+step+lobbyWalls.length)%lobbyWalls.length;
@@ -103,6 +118,7 @@ function resetCharacter(){
   for(const id of ["portrait","target"]){const c=el(id);c.width=c.width;}
 }
 function home() {
+  player=0;firstResults=[];course=[];
   connection++;camera.stop();resetCharacter();audio.stop();ready=0;returning=false;paused=false;demo=false;
   if(el("pause-modal").open)el("pause-modal").close();
   show("home");showLobbyPose();el("start").focus({preventScroll:true});
@@ -130,7 +146,8 @@ async function setup(id="") {
   ready=0;legsReady=0;setupIssue="";demo=false;audio.stop();show("setup");
   portrait(el("portrait"),winterProfile);
   el("setup-cam").classList.remove("camera-ready");
-  setText("setup-title","카메라 맞추기");
+  setText("ready-player",player?player+"P 준비 · "+level.name:"경기 준비");
+  setText("setup-title",player===2?"2P 차례예요":"카메라 맞추기");
   el("retry").hidden=true;el("device-label").hidden=true;
   setText("ready-status","카메라 준비 중…");
   setText("ready-help","카메라 사용을 허용해 주세요. 가운데 선 한 사람의 동작을 읽습니다.");
@@ -143,7 +160,7 @@ async function setup(id="") {
     }
     if(!opened||view!=="setup"||token!==connection)return;
     el("setup-cam").classList.add("camera-ready");
-    setText("ready-help",rangeCopy[movementRange()]);
+    setText("ready-help",rangeCopy[activeRange()]);
     portrait(el("portrait"),winterProfile);
     await updateDevices(token).catch(()=>{});
   } catch(error) {if(token===connection&&view==="setup")setupFailure(error);}
@@ -160,6 +177,13 @@ function showScore(){
   setText("score",score()+"점");
   const combo=outcomes.at(-1)?.combo||0;
   el("combo").hidden=combo<2;setText("combo",combo+" 콤보");
+  el("duel-live").hidden=!player;
+  if(player===1)setText("duel-live","1P");
+  if(player===2){
+    const {margin}=matchStats(firstResults,outcomes);
+    setText("duel-live",!outcomes.length?"2P · 1P 기록 "+firstResults.reduce((n,r)=>n+r.points,0)+"점":
+      "2P · "+(margin===0?"동점":Math.abs(margin)+"점 "+(margin>0?"앞섬":"뒤짐")));
+  }
 }
 function playRound(carry=0) {
   elapsed=carry;resultTime=0;resultReason="";verdict=null;resetHold();check=null;
@@ -184,9 +208,10 @@ function playRound(carry=0) {
   setText("mode-label",(demo?"시범 · ":"")+level.name+" · "+(fullCourse?"전신":"상체"));
   audio.start();glimpse=0;
 }
-function launch(isDemo) {
+function launch(isDemo,turn=0) {
   activeAudio();outcomes=[];lastStep=-1;round=-1;paused=false;returning=false;
-  level=selectedLevel();course=[];fullCourse=false;
+  player=turn;
+  if(turn!==2){firstResults=[];level=selectedLevel();course=[];fullCourse=false;}
   resetCharacter();
   if(isDemo){connection++;camera.stop();demo=true;selectCourse(movementRange()!=="upper");playRound();}
   else void setup(deviceId);
@@ -213,14 +238,43 @@ function finishGame() {
   setText("final-points",String(score()));
   setText("best-combo",String(Math.max(0,...outcomes.map(w=>w.combo))));
   setText("result-tag",level.name+" · "+(demo?"자동 시범 결과":"도전 결과"));
-  setText("result-heading",total===course.length?"퍼펙트 돌파!":"도전 완료!");
+  setText("result-heading",resultTitle(outcomes));
   setText("round-count",String(course.length));
   setText("total",String(total));setText("next",demo?"직접 도전하기":"다음 참가자 시작");
+  el("result-options").hidden=player===1;
+  el("versus-score").hidden=player!==2;
+  el("result-stats").hidden=player===2;
+  el("score-caption").hidden=el("final-points").parentElement.hidden=player===2;
+  el("match-note").hidden=demo;
+  setText("round-heading",player===2?"라운드별 점수":"라운드 기록");
+  setText("score-caption",player===1?"1P 점수":"최종 점수");
+  if(!demo){
+    const key=level.bpm+"."+(fullCourse?"full":"upper");
+    let record;
+    try{record=recordScore(localStorage,key,score());}catch{/* Storage is optional. */}
+    setText("result-tag",level.name+" · "+(fullCourse?"전신":"상체")+(player?" · 친구와 대결":" · 도전 결과"));
+    el("match-note").hidden=!player&&!record;
+    if(record)setText("match-note",(record.updated?"오늘 최고 기록 경신! ":"이 기기 오늘 최고 ")+record.best+"점");
+    if(player===1){
+      firstResults=outcomes.slice();
+      setText("result-heading","2P와 교대하세요");
+      setText("match-note","2P도 같은 순서와 속도로 도전해요.");
+      setText("next","2P 시작");
+    }else if(player===2){
+      const {a,b,margin,winner}=matchStats(firstResults,outcomes);
+      setText("result-heading",winner?winner+"P 승리!":"무승부!");
+      setText("first-score",a+"점");setText("second-score",b+"점");
+      el("versus-score").dataset.winner=String(winner);
+      setText("match-note",winner?Math.abs(margin)+"점 차이로 승부가 났어요.":"두 사람의 점수가 같아요.");
+      setText("next","한 판 더 대결");
+    }
+  }
   const list=el("results-list");list.replaceChildren();
   course.forEach(({wall:w},i)=>{
     const li=document.createElement("li"),pose=document.createElement("canvas"),label=document.createElement("b"),status=document.createElement("span");
     pose.setAttribute("aria-hidden","true");label.textContent=w.name;status.textContent=gradeName[outcomes[i].grade]+" · "+outcomes[i].points+"점";
-    li.className=outcomes[i].grade;li.append(pose,label,status);list.append(li);goalPreview(pose,w);
+    if(player===2)status.textContent="1P "+firstResults[i].points+"  ·  2P "+outcomes[i].points;
+    li.className=player===2?"duel-line":outcomes[i].grade;li.append(pose,label,status);list.append(li);goalPreview(pose,w);
   });
   el("next").focus({preventScroll:true});
 }
@@ -252,20 +306,20 @@ document.addEventListener("fullscreenchange",()=>{
   el("play-fullscreen").setAttribute("aria-label",label);el("play-fullscreen").title=label;el("fullscreen").querySelector("span").textContent=label;
 });
 new ResizeObserver(()=>{if(view==="play")goalPreview(el("goal-preview"),targetOnCard());}).observe(el("goal-preview"));
-el("start").onclick=()=>launch(false);el("demo").onclick=()=>launch(true);el("next").onclick=()=>launch(false);
+el("start").onclick=()=>launch(false);el("demo").onclick=()=>launch(true);el("next").onclick=()=>launch(false,player===1?2:player===2?1:0);
 el("setup-home").onclick=home;el("result-home").onclick=home;el("quit").onclick=home;
 el("retry").onclick=()=>void setup(deviceId);el("devices").onchange=e=>void setup(e.target.value);
 el("pause").onclick=pause;el("resume").onclick=resume;
 el("pause-modal").addEventListener("cancel",e=>{e.preventDefault();resume();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();});
 document.addEventListener("keydown",e=>{
-  if(options.open||gallery.open||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==="SELECT")return;
+  if(options.open||gallery.open||duel.open||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==="SELECT")return;
   if(e.key.toLowerCase()==="m"){toggleSound();return;}
   if(e.key.toLowerCase()==="f"){e.preventDefault();void fullScreen();return;}
   if(e.code==="Space" && !["INPUT","SUMMARY","BUTTON"].includes(e.target.tagName) && !settings.contains(e.target) && (view==="play"||["home","result"].includes(view))){
     if(paused && e.target.id==="quit")return;
     e.preventDefault();
-    if(paused)resume();else if(view==="play")pause();else launch(false);
+    if(paused)resume();else if(view==="play")pause();else if(view==="result")el("next").click();else launch(false);
   } else if(e.key==="Escape"&&view==="play"&&!paused){e.preventDefault();pause();}
 });
 function acquire(now) {
@@ -284,7 +338,7 @@ function updateSetup(now) {
     return;
   }
   if(sample.body)portrait(el("portrait"),winterProfile,sample.body);
-  const mode=movementRange(),legsVisible=hasLegs(sample.body);
+  const mode=activeRange(),legsVisible=hasLegs(sample.body);
   const needFeet=returning?!!currentWall().legs:mode==="full";
   const issue=sample.issue||(sample.estimated?"양손이 보이게 서 주세요.":"")||
     (needFeet&&!legsVisible?"무릎과 양쪽 발목이 보이게 한 걸음 뒤로 가 주세요.":"");
@@ -354,6 +408,9 @@ function updatePlay(now,dt) {
   setText("clock",verdict?gradeName[verdict.grade]:timing.remaining.toFixed(1)+"초");
   const phase=verdict?"impact":timing.open?"close":"read";
   el("play").dataset.phase=phase;
+  const locked=hold.locked&&!verdict;
+  el("play").classList.toggle("secured",locked);
+  if(!verdict)setText("cue-label",locked?"통과 확보!":round===course.length-1?"마지막 벽":"이번 자세");
   const signal=verdict?(course[round+1]?"다음 자세 준비":"도전 완료"):timing.open?["","하나","둘","셋"][timing.beatsLeft]+" · 유지!":"자세 보기";
   setText("timing-label",signal);
   for(const [i,beat] of beatLights.entries())beat.classList.toggle("on",i<timing.beatsLeft);
@@ -362,7 +419,7 @@ function updatePlay(now,dt) {
   if(glimpse>=.55 && check){
     hint=check.hint;
     if(check.ok && round<0 && !timing.open)hint="셋·둘·하나 동안 이 자세를 유지해요";
-    if(hold.locked)hint="벽이 닿을 때까지 유지해요";
+    if(hold.locked)hint="벽이 닿을 때까지 버티면 퍼펙트!";
   }
   if(!el("lost").hidden)hint=issue;
   if(verdict)hint=course[round+1]?.wall.hint||resultReason;
@@ -371,7 +428,7 @@ function updatePlay(now,dt) {
   el("meter").style.transform="scaleX("+(verdict?0:Math.min(1,hold.seconds/.4))+")";
   const line=round<0?[{wall,remaining:timing.remaining}]:approachingWalls(course,round,elapsed+after,level.visibleWalls);
   if(el("lost").hidden)displayBody=easeBody(displayBody,body,dt);
-  stage(el("stage"),{profile:winterProfile,wall,body:displayBody,check,line,outcome,after,perfect:verdict?.grade==="perfect"});
+  stage(el("stage"),{profile:winterProfile,wall,body:displayBody,check,line,outcome,after,locked,perfect:verdict?.grade==="perfect"});
   if(el("assist").open)comparison(el("target"),winterProfile,targetOnCard(),displayBody,verdict?null:check);
 }
 function frame(now) {

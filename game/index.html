@@ -13,6 +13,7 @@
   <section id="boot-message" role="status"><h2>포즈 돌파!</h2><p>게임을 여는 중입니다.</p><small>이 화면이 계속되면 배포 폴더의 ‘index.html’을 Edge 또는 Chrome에서 열어 주세요.</small></section>
 
   <img id="winter-harbor" src="assets/alpine-race.webp" alt="" width="1672" height="941">
+  <img hidden id="uniform" src="assets/uniform.webp" alt="">
   <img hidden id="ice-surface" src="assets/glacier.webp" alt="">
   <header class="topbar">
     <div class="brand"><svg class="icon peak" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path fill="currentColor" stroke="none" d="M0 19 10 3l4 7 2-3 8 12h-5l-3-5-3 5-3-5-3 5z"/></svg>축제 아케이드</div>
@@ -26,12 +27,15 @@
       <img id="key-art" alt="" width="1671" height="941" fetchpriority="high" src="assets/alpine-cover.webp">
       <div class="menu">
         <h1 id="game-title"><span>포즈</span> <em>돌파!</em></h1>
-        <p class="pitch">다가오는 벽과 같은 자세를 만드세요.</p>
+        <p class="pitch">다가오는 빙벽 5개, 몸으로 맞춰 통과하세요!</p>
         <div class="menu-actions">
-          <button id="start" class="primary">게임 시작 <svg class="icon start" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-          <button id="demo" class="secondary"><svg class="icon play" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M7 4.5 19 12 7 19.5z" fill="currentColor"/></svg>시범 보기</button>
+          <button id="start" class="primary">혼자 도전 <svg class="icon start" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+          <button id="duel" class="secondary" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 32 24" aria-hidden="true" fill="currentColor"><path d="M0 3h5l2 12 6-12h5L9 21H4zM30 7c-2-1-4-1.5-6-1-2 .6-2 2-.1 2.9l3.5 1.7c5 2.5 3 9-2.7 10.4-3.5.8-7.5 0-10-2l2.5-3.8c2.5 1.5 4.6 2.2 7 1.5 1.5-.5 1.6-1.9-.4-2.8l-3-1.4c-5.3-2.5-3-9 2.1-10.2 3.3-.8 6.8-.2 9 1.2z"/></svg>친구와 대결</button>
         </div>
-        <button id="home-options" class="options-link" aria-haspopup="dialog"><svg class="icon settings" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>도전 설정<strong class="selection"></strong><svg class="icon right" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        <div class="menu-tools">
+          <button id="demo" class="options-link"><svg class="icon play" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M7 4.5 19 12 7 19.5z" fill="currentColor"/></svg>시범 보기</button>
+          <button id="home-options" class="options-link" aria-haspopup="dialog"><svg class="icon settings" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>도전 설정<strong class="selection"></strong><svg class="icon right" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
       </div>
       <div class="pose-picker" aria-label="자세 미리보기">
         <button id="pose-prev" aria-label="이전 자세"><svg class="icon left" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -44,7 +48,7 @@
     <section id="setup" class="screen panel-screen" hidden aria-labelledby="setup-title">
       <div class="setup-grid">
         <div class="scope" id="setup-cam"><div class="viewfinder" aria-hidden="true"></div><canvas id="portrait" aria-label="내 동작을 따라 하는 학생 캐릭터"></canvas></div>
-        <div class="setup-info"><p class="edition"><i aria-hidden="true"></i>경기 준비</p><h2 id="setup-title">카메라 맞추기</h2>
+        <div class="setup-info"><p class="edition" id="ready-player">경기 준비</p><h2 id="setup-title">카메라 맞추기</h2>
           <strong id="ready-status" role="status">카메라 준비 중…</strong><p id="ready-help"></p>
           <label id="device-label" hidden>사용할 웹캠<select id="devices"></select></label>
           <button id="retry" class="primary" hidden>다시 연결</button>
@@ -57,7 +61,7 @@
       <canvas id="stage" aria-label="겨울 트랙에서 차례로 다가오는 포즈 벽"></canvas>
       <div class="scoreboard">
         <div class="round-info"><svg class="icon flag" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M5 21V4c6-4 8 4 15 0v10c-6 4-10-4-15 0"/></svg><strong id="round-label"></strong><div id="course-marks" aria-hidden="true"></div></div><small id="mode-label"></small>
-        <div class="time-score"><b id="combo" hidden></b><strong id="score"></strong></div>
+        <div class="time-score"><span id="duel-live" hidden></span><b id="combo" hidden></b><strong id="score"></strong></div>
         <button id="pause" class="pause-button" aria-label="일시 정지" title="일시 정지"><svg class="icon pause" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
       </div>
       <div id="verdict" class="verdict" role="status" hidden><strong id="verdict-title"></strong><small id="verdict-note"></small></div>
@@ -81,14 +85,25 @@
     <section id="result" class="screen panel-screen" hidden aria-labelledby="result-heading">
       <div class="result-grid">
         <div class="result-main"><p class="edition" id="result-tag">도전 결과</p><h2 id="result-heading">도전 완료!</h2>
-          <p class="result-caption">최종 점수</p><div class="final-score"><b id="final-points"></b><span>점</span></div>
+          <p class="result-caption" id="score-caption">최종 점수</p><div class="final-score"><b id="final-points"></b><span>점</span></div>
+          <div id="versus-score" hidden><span>1P <b id="first-score"></b></span><em>VS</em><span>2P <b id="second-score"></b></span></div>
+          <p id="match-note" hidden></p>
           <p id="result-stats"><strong><b id="total"></b> / <b id="round-count"></b></strong> 통과 <span></span> 최고 <strong id="best-combo"></strong> 콤보</p>
           <button id="next" class="primary">다음 참가자 시작</button><button id="result-home" class="text-button">처음으로</button></div>
-        <div class="results-detail"><h3>라운드 기록</h3><ol id="results-list"></ol>
+        <div class="results-detail"><h3 id="round-heading">라운드 기록</h3><ol id="results-list"></ol>
           <button id="result-options" class="options-link" aria-haspopup="dialog"><svg class="icon settings" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>다음 도전 설정<strong class="selection"></strong><svg class="icon right" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
       </div>
     </section>
   </main>
+  <dialog id="duel-modal" aria-labelledby="duel-title"><div class="sheet">
+    <button class="close" id="duel-close" aria-label="대결 안내 닫기"><svg viewBox="0 0 24 24" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.3" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+    <p class="edition" id="duel-level"></p>
+    <h2 id="duel-title">친구와 대결</h2>
+    <div class="versus-art" aria-hidden="true"><canvas id="duel-a"></canvas><b>VS</b><canvas id="duel-b"></canvas></div>
+    <p>한 명씩 같은 빙벽 5개에 도전해요.<br>벽이 닿을 때까지 자세를 유지하면 퍼펙트!</p>
+    <p class="match-guide" id="match-guide"></p>
+    <button class="primary" id="duel-start">1P 시작</button>
+  </div></dialog>
   <dialog id="pose-modal" aria-labelledby="pose-title"><div class="sheet">
     <button class="close" id="pose-close" aria-label="자세 도감 닫기"><svg class="icon close" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     <p class="edition" id="pose-count"></p><h2 id="pose-title" aria-live="polite"></h2>

@@ -87,7 +87,17 @@ function panel(profile,id){
     for(let i=0;i<12;i++){const a=i*Math.PI/6;c.drawImage(mask,Math.cos(a)*radius*d,Math.sin(a)*radius*d)}
     c.drawImage(mask,0,0);
   }
-  const prop={canvas,left,upper,textured,width:canvas.width/d,height:canvas.height/d};
+  // Extrude the rim in the direction of the vanishing point. Only the outer
+  // edge gets a back face, so the cutout never narrows on the far wall.
+  const side=document.createElement("canvas");
+  side.width=canvas.width;side.height=canvas.height;
+  const s=side.getContext("2d");s.setTransform(d,0,0,d,-left*d,-upper*d);
+  s.clip(contour);
+  const iceEdge=s.createLinearGradient(0,upper,0,lower);
+  iceEdge.addColorStop(0,"#edffff");iceEdge.addColorStop(.22,"#47adcf");
+  iceEdge.addColorStop(.68,rim);iceEdge.addColorStop(.9,"#62cbec");iceEdge.addColorStop(1,rim);
+  s.strokeStyle=iceEdge;s.lineWidth=16;s.stroke(contour);
+  const prop={canvas,side,left,upper,textured,width:canvas.width/d,height:canvas.height/d};
   cache.set(id,prop);
   return prop;
 }
@@ -132,12 +142,48 @@ function breakIce(c,prop,x,y,scale,t){
   }
   c.restore();
 }
+function charge(prop){
+  if(prop.charged)return prop.charged;
+  // Bright ice around the aperture is the peripheral cue that a hold scored.
+  const out=document.createElement("canvas");out.width=prop.canvas.width;out.height=prop.canvas.height;
+  const c=out.getContext("2d");c.drawImage(prop.canvas,0,0);
+  c.globalCompositeOperation="source-atop";
+  const g=c.createLinearGradient(0,0,0,out.height);
+  g.addColorStop(0,"#ddfff733");g.addColorStop(.6,"#00cb933a");g.addColorStop(1,"#0dc0a020");
+  c.fillStyle=g;c.fillRect(0,0,out.width,out.height);
+  c.globalCompositeOperation="source-over";
+  // Invert the mask, then use its shadow to trace both internal and external edges.
+  const inverse=document.createElement("canvas");inverse.width=out.width;inverse.height=out.height;
+  const b=inverse.getContext("2d");b.fillStyle="#fffce5";b.fillRect(0,0,out.width,out.height);
+  b.globalCompositeOperation="destination-out";b.drawImage(prop.canvas,0,0);
+  c.globalCompositeOperation="source-atop";c.shadowColor="#fff8bc";c.shadowBlur=13;
+  c.drawImage(inverse,0,0);c.shadowBlur=0;
+  c.globalCompositeOperation="destination-in";c.drawImage(prop.canvas,0,0);
+  prop.charged=out;
+  return out;
+}
+function spray(c,x,y,u,t,perfect){
+  c.save();c.translate(x,y);c.scale(u,u);
+  c.globalAlpha=1-t*t;
+  for(let i=0;i<(perfect?32:18);i++){
+    const sign=i%2?1:-1,f=(i*31%53)/53;
+    const dx=sign*(29+39*f+(52+57*f)*t),dy=-24-((i*41)%106)-(16+53*f)*t+55*t*t;
+    c.save();c.translate(dx,dy);c.rotate(i+sign*t*5);
+    const len=(1.2+f*2.1)*(1-.3*t);
+    c.scale(len,len);
+    c.fillStyle=perfect&&i%3===0?"#ffce43":"#efffff";
+    c.beginPath();c.moveTo(-.65,0);c.lineTo(.15,-1.9);c.lineTo(.72,-.1);c.lineTo(-.18,1.45);c.closePath();c.fill();
+    c.fillStyle=perfect&&i%3===0?"#ff9f28":"#73d5ee";
+    c.beginPath();c.moveTo(.15,-1.9);c.lineTo(.72,-.1);c.lineTo(-.18,1.45);c.closePath();c.fill();c.restore();
+  }
+  c.restore();
+}
 function depthAt(seconds){
   const t=Math.max(0,seconds);
   return 1/(1+.20*t+.055*t*t);
 }
 export function wallDepth(progress){return depthAt((1-clamp(progress))*4);}
-export function stage(canvas,{profile,wall,body,check,progress,line:queue,outcome,after,perfect=false}){
+export function stage(canvas,{profile,wall,body,check,progress,line:queue,outcome,after,perfect=false,locked=false}){
   const box=context(canvas);if(!box)return;const {c,w,h}=box;
   winterStage(c,w,h);
   const tall=w/h<.82;
@@ -153,7 +199,10 @@ export function stage(canvas,{profile,wall,body,check,progress,line:queue,outcom
     const size=unit*Math.pow(depth,.82);
     c.save();c.globalAlpha=alpha;
     ellipse(c,x+size*7,y*h+size*4,prop.width*size*.49,size*3.5,"rgba(23,42,57,.25)");
-    c.drawImage(prop.canvas,x+prop.left*size,y*h+prop.upper*size,prop.width*size,prop.height*size);
+    const left=x+prop.left*size,top=y*h+prop.upper*size;
+    const plateWidth=prop.width*size,plateHeight=prop.height*size;
+    c.drawImage(prop.side,left+size*4,top-size*1.2,plateWidth,plateHeight);
+    c.drawImage(locked&&gate===line[0]&&!outcome?charge(prop):prop.canvas,left,top,plateWidth,plateHeight);
     if(gate.number){
       c.fillStyle="#063253";c.textAlign="center";c.font="800 "+Math.max(8,9*size)+"px system-ui";
       c.fillText(String(gate.number).padStart(2,"0"),x,y*h+(prop.upper+18)*size);
@@ -185,6 +234,7 @@ export function stage(canvas,{profile,wall,body,check,progress,line:queue,outcom
   }
   if(outcome==="pass" && after<.46 && !reducedMotion?.matches){
     const q=after/.46;
+    spray(c,x,y,unit,q,perfect);
     c.save();c.globalAlpha=(1-q)*.9;c.strokeStyle=perfect?"#ffe092":"#a7ffe0";
     c.lineWidth=Math.max(1,unit*(1-q));c.beginPath();
     c.ellipse(nearX,base*h,unit*(25+55*q),unit*(3+9*q),0,0,Math.PI*2);c.stroke();c.restore();
@@ -202,7 +252,7 @@ export function comparison(canvas,profile,wall,body,check){
 }
 export function portrait(canvas,profile,body=rest){
   const box=context(canvas);if(!box)return;const {c,w,h}=box,u=Math.min(w/220,h/192);
-  ellipse(c,w/2,h*.92,u*40,u*4,"#a7d8c8");
+  ellipse(c,w/2,h*.92,u*40,u*4,"#243c5740");
   actor(c,w/2,h*.91,u,profile,body);
 }
 // Use the gameplay rig for the relative arm angles, head tilt and stance in every view.
@@ -211,13 +261,13 @@ function poseLayout(wall) {
   const {arms,legs,drop}=avatarJoints(winterProfile,body);
   const tips=arms.flat().concat(legs.flat());
   const top=drop+Math.min(-141,...tips.map(p=>p[1]-9));
-  const half=Math.max(26,...tips.map(p=>Math.abs(p[0])+10));
+  const half=Math.max(26,...tips.map(p=>Math.abs(p[0])+12));
   return {body,top,half};
 }
 export function goalPreview(canvas,wall){
   const box=context(canvas);if(!box)return;
   const {c,w,h}=box,{body,top,half}=poseLayout(wall);
-  const u=Math.min(w*.93/(2*half),h*.91/(4-top));
+  const u=Math.min(w*.92/(2*half),h*.91/(4-top));
   actor(c,w*.5,h*.5-(top+4)*u*.5,u,winterProfile,body,0,{head:"#31536b",torso:"#1c3e57",arms:"#0c2942",legs:wall.legs?"#006b82":"#1c3e57"});
 }
 export function lobbyPreview(canvas,wall){
