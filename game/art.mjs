@@ -1,4 +1,5 @@
 import {template, walls} from "./pose.mjs";
+import {currentRacer} from "./winter-player.mjs";
 import {drawAvatar, avatarJoints, winterProfile} from "./avatar.mjs";
 
 const clamp=n=>Math.max(0,Math.min(1,n)),lerp=(a,b,t)=>a+(b-a)*t;
@@ -31,7 +32,7 @@ function panel(profile,id){
   const cache=gates.get(profile),saved=cache.get(id);
   const ice=document.getElementById("ice-surface");
   const textured=Boolean(ice?.naturalWidth);
-  if(saved&&saved.textured===textured)return saved;
+  if(saved&&saved.racer===currentRacer&&saved.textured===textured)return saved;
   const wall=walls.find(w=>w.id===id),body=goals.get(id);
   const {arms,legs,drop}=avatarJoints(profile,body);
   const tips=arms.flat().concat(legs.flat());
@@ -97,7 +98,7 @@ function panel(profile,id){
   iceEdge.addColorStop(0,"#edffff");iceEdge.addColorStop(.22,"#47adcf");
   iceEdge.addColorStop(.68,rim);iceEdge.addColorStop(.9,"#62cbec");iceEdge.addColorStop(1,rim);
   s.strokeStyle=iceEdge;s.lineWidth=16;s.stroke(contour);
-  const prop={canvas,side,left,upper,textured,width:canvas.width/d,height:canvas.height/d};
+  const prop={racer:currentRacer,canvas,side,left,upper,textured,width:canvas.width/d,height:canvas.height/d};
   cache.set(id,prop);
   return prop;
 }
@@ -106,7 +107,7 @@ function actor(c,x,y,u,profile,body,angle=0,tint){
 }
 function rings(c,x,y,u,profile,body,check,headRequired){
   if(!check)return;
-  const {arms,legs,drop,roll}=avatarJoints(profile,body);
+  const {arms,legs,drop,roll,lean}=avatarJoints(profile,body);
   y+=drop*u;
   const ring=(cx,cy,r,ok)=>{
     if(ok)return;
@@ -119,7 +120,7 @@ function rings(c,x,y,u,profile,body,check,headRequired){
     if(check.badLegs?.includes(s))ring(...legs[i][1],7,false);
   }
   if(headRequired){
-    ring(Math.sin(roll)*(profile.headH+3),profile.shoulderY-1-Math.cos(roll)*(profile.headH+3),profile.headH+2,!check.head);
+    ring(41.5*Math.sin(lean)+Math.sin(roll)*14,profile.hipY-41.5*Math.cos(lean)-Math.cos(roll)*14,profile.headH+3,!check.head);
   }
 }
 // Split the actual face into wedges at impact. Keep the scored aperture visible
@@ -260,7 +261,7 @@ function poseLayout(wall) {
   const body=goals.get(wall.id);
   const {arms,legs,drop}=avatarJoints(winterProfile,body);
   const tips=arms.flat().concat(legs.flat());
-  const top=drop+Math.min(-141,...tips.map(p=>p[1]-9));
+  const top=drop+Math.min(currentRacer==="bunny"?-151:-144,...tips.map(p=>p[1]-9));
   const half=Math.max(26,...tips.map(p=>Math.abs(p[0])+12));
   return {body,top,half};
 }

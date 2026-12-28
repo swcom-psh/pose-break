@@ -108,26 +108,86 @@ export function template(id){
   }
   return goalFrom(body,id);
 }
+const segments=[["s","e"],["e","w"],["h","k"],["k","a"]];
+const angleGap=(a,b)=>((b-a+540)%360)-180;
+const mix=(a,b,t)=>a+(b-a)*t;
+
+// Rotate a constant-length limb around its parent. Interpolating the wrist
+// position directly collapses the forearm on a half-turn.
 export function blend(a,b,t){
-  return Object.fromEntries(Object.keys(a).map(k=>[k,point(a[k].x+(b[k].x-a[k].x)*t,a[k].y+(b[k].y-a[k].y)*t)]));
+  if(t<=0)return a;
+  if(t>=1)return b;
+  const pose={...b};
+  for(const k of ["head","ls","rs","lh","rh","lb","rb"]){
+    if(a[k]&&b[k])pose[k]=point(mix(a[k].x,b[k].x,t),mix(a[k].y,b[k].y,t));
+  }
+  for(const s of sides)for(const [p,q] of segments){
+    const from=s+p,to=s+q;
+    if(!a[from]||!b[from]||!a[to]||!b[to])continue;
+    const start=direction(a[from],a[to]);
+    let delta=angleGap(start,direction(b[from],b[to]));
+    if(Math.abs(delta)>179.999){
+      // On a half-turn sweep the forearm outside the torso.
+      if((s==="l"?1:-1)*Math.cos(rad(start+delta/2))>0)delta=-delta;
+    }
+    pose[to]=extend(pose[from],start+delta*t,mix(distance(a[from],a[to]),distance(b[from],b[to]),t));
+  }
+  if(a.face&&b.face){
+    const start=headRoll(a);
+    pose.face=extend(pose.head,start+angleGap(start,headRoll(b))*t,mix(distance(a.head,a.face),distance(b.head,b.face),t));
+  }
+  return pose;
 }
 
-// Follow fast swings immediately, filtering jitter along each limb's shortest arc.
+// Velocity is transient display state. Measurements and scoring never read it.
+const velocities=new WeakMap();
+const neutralLegs=template("rest");
 export function easeBody(previous,target,dt){
-  if(!previous||!target)return target||previous;
-  const result={...target};
-  function follow(a,b){
-    const delta=((b-a+540)%360)-180;
-    return a+delta*(1-Math.exp(-dt/(Math.abs(delta)>26?.032:.062)));
+  if(!target)return previous;
+  if(!previous)return {...target};
+  if(!(dt>0))return previous;
+  const result={...target},last=velocities.get(previous)||{},next={};
+  const step=Math.min(dt,1/20);
+  function follow(key,a,b,speed=840){
+    const gap=angleGap(a,b);
+    if(Math.abs(gap)<.005){next[key]=0;return b;}
+    const v=last[key]||0;
+    // Exact critically damped update. Small changes suppress landmark jitter,
+    // while a deliberate reach follows quickly, at a bounded angular speed.
+    const omega=28+19*Math.min(1,Math.max(0,(Math.abs(gap)-1)/12));
+    const decay=Math.exp(-omega*step),d=v-omega*gap;
+    let move=gap+(-gap+d*step)*decay;
+    let velocity=(v-omega*d*step)*decay;
+    if(move*gap>=gap*gap){move=gap;velocity=0;}
+    next[key]=Math.max(-speed,Math.min(speed,velocity));
+    return a+Math.max(-speed*step,Math.min(speed*step,move));
   }
+  const middle=point((target.ls.x+target.rs.x)/2,(target.ls.y+target.rs.y)/2);
+  const tilt=follow("shoulders",direction(previous.ls,previous.rs),direction(target.ls,target.rs),230);
+  const half=distance(target.ls,target.rs)/2;
+  result.ls=extend(middle,tilt+180,half);
+  result.rs=extend(middle,tilt,half);
+  const visibleLegs=hasLegs(target);
+  const missing=visibleLegs?0:(last.missing||0)+dt;
+  next.missing=missing;
   for(const s of sides){
-    for(const [a,b] of [["s","e"],["e","w"],["h","k"],["k","a"]]){
-      const from=s+a,to=s+b;
-      if(!previous[from]||!previous[to]||!target[from]||!target[to])continue;
-      result[to]=extend(result[from],follow(direction(previous[from],previous[to]),direction(target[from],target[to])),distance(target[from],target[to]));
+    for(const [a,b] of segments){
+      const from=s+a,to=s+b,isLeg=a==="h"||a==="k";
+      if(isLeg&&!visibleLegs&&!hasLegs(previous))continue;
+      const start=isLeg&&!hasLegs(previous)?neutralLegs:previous;
+      const goal=isLeg&&!visibleLegs?(missing<.12?start:neutralLegs):target;
+      if(isLeg&&a==="h")result[from]=goal[from];
+      const len=distance(goal[from],goal[to]);
+      const prior=direction(start[from],start[to]);
+      const angle=follow(to,prior,len>.025?direction(goal[from],goal[to]):prior,isLeg?580:840);
+      result[to]=extend(result[from],angle,len>.025?len:distance(start[from],start[to]));
     }
   }
-  if(previous.face&&target.face)result.face=extend(target.head,follow(headRoll(previous),headRoll(target)),distance(target.head,target.face));
+  if(previous.face||target.face){
+    const roll=follow("roll",headRoll(previous)??0,headRoll(target)??0,270);
+    result.face=extend(target.head,roll,.105);
+  }
+  velocities.set(result,next);
   return result;
 }
 

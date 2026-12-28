@@ -1,6 +1,7 @@
 import {walls, levels, practice, createCourse, approachingWalls, template, blend, hasLegs, judge, playerGuide, framingHint, PoseHold, gateTiming, wallAward, easeBody} from "./pose.mjs";
 import {stage, comparison, portrait, goalPreview, lobbyPreview} from "./art.mjs";
 import {winterProfile} from "./avatar.mjs";
+import {racers,selectRacer,randomRacer} from "./winter-player.mjs";
 import {ArcadeAudio} from "./audio.mjs";
 import {Camera, errorMessage} from "./camera.mjs";
 
@@ -14,7 +15,7 @@ const hold=new PoseHold();
 let outcomes=[], ready=0, returning=false, missingSince=null;
 let body=null, check=null, deviceId="", connection=0, resultReason="";
 let previous=performance.now(), lastStep=-1, setupIssue="", glimpse=0;
-let displayBody=null;
+let displayBody=null,demoStart=null,demoCarry=0;
 const setText=(id,text)=>{if(el(id).textContent!==text)el(id).textContent=text;};
 let level=levels.normal, course=[], fullCourse=false, legsReady=0;
 const movementRange=()=>el("movement-range").querySelector("input:checked").value;
@@ -77,12 +78,65 @@ function show(name) {
 const lobbyWalls=[...walls.filter(w=>w.legs),...walls.filter(w=>!w.legs)];
 const gallery=el("pose-modal");
 const duel=el("duel-modal");
+const covers=new Map([...document.querySelectorAll("[data-cover]")].map(img=>[img.dataset.cover,img]));
+const badges={
+  fox:["북극여우",.693,.195,.315],panther:["흑표범",.695,.187,.285],
+  panda:["레서판다",.698,.18,.313],bunny:["눈토끼",.682,.192,.316]
+};
+function racerPicker(group,initial,changed){
+  let choice=initial;
+  const status=document.createElement("span");
+  status.setAttribute("role","status");
+  status.className="visually-hidden";
+  function pick(next){
+    choice=next;
+    for(const button of group.querySelectorAll("[data-racer]")){
+      button.setAttribute("aria-pressed",String(button.dataset.racer===next));
+    }
+    status.textContent=badges[next][0]+" 선택";
+  }
+  for(const id of [...racers,"random"]){
+    const btn=document.createElement("button"),random=id==="random";
+    btn.type="button";btn.dataset.racer=id;
+    if(random){
+      btn.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 8h3q4 0 8 7l2 3q4 6 7 6h4m-5-5 5 5-5 5M4 24h3q3 0 6-5m5-7q3-4 6-4h4m-5-5 5 5-5 5" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>';
+    }else{
+      const face=document.createElement("canvas"),img=covers.get(id);
+      face.width=face.height=160;face.setAttribute("aria-hidden","true");
+      const [,x,y,scale]=badges[id];
+      function draw(){
+        const side=scale*img.naturalHeight;
+        face.getContext("2d").drawImage(img,x*img.naturalWidth-side/2,y*img.naturalHeight-side/2,side,side,0,0,160,160);
+      }
+      if(img.naturalWidth)draw();else img.addEventListener("load",draw,{once:true});
+      btn.append(face);
+    }
+    btn.append(random?"랜덤":badges[id][0]);
+    btn.onclick=()=>{
+      pick(random?randomRacer(choice):id);
+      changed?.(choice);
+    };
+    group.append(btn);
+  }
+  group.append(status);
+  pick(initial);
+  return {pick,get selected(){return choice;}};
+}
+const solo=racerPicker(el("pick-solo"),racers[0],id=>{
+  el("key-art").removeAttribute("id");
+  for(const [key,img] of covers)img.hidden=key!==id;
+  covers.get(id).id="key-art";
+  selectRacer(id);first.pick(id);
+  if(second.selected===id)second.pick(racers.find(key=>key!==id));
+  showLobbyPose();
+});
+const first=racerPicker(el("pick-first"),racers[0]);
+const second=racerPicker(el("pick-second"),racers[1]);
+el("racers-atlas").addEventListener("load",()=>{if(gallery.open)showLobbyPose();});
 el("duel").onclick=()=>{
   setText("duel-level",selectedLevel().name+" · "+el("movement-range").querySelector("input:checked + span").textContent);
   setText("match-guide",movementRange()==="auto"?"1P의 준비 자세로 두 사람의 코스가 정해져요. 2P는 잠시 카메라 옆에 서 주세요.":"카메라 앞에 1P만 서 주세요. 첫 경기가 끝나면 자리를 바꿔요.");
   duel.showModal();
-  goalPreview(el("duel-a"),walls.find(w=>w.id==="kneeL"));
-  goalPreview(el("duel-b"),walls.find(w=>w.id==="kneeR"));
 };
 el("duel-close").onclick=()=>duel.close();
 el("duel-start").onclick=()=>{duel.close();launch(false,1);};
@@ -121,6 +175,7 @@ function home() {
   player=0;firstResults=[];course=[];
   connection++;camera.stop();resetCharacter();audio.stop();ready=0;returning=false;paused=false;demo=false;
   if(el("pause-modal").open)el("pause-modal").close();
+  selectRacer(solo.selected);
   show("home");showLobbyPose();el("start").focus({preventScroll:true});
 }
 function setupFailure(error) {
@@ -187,7 +242,9 @@ function showScore(){
 }
 function playRound(carry=0) {
   elapsed=carry;resultTime=0;resultReason="";verdict=null;resetHold();check=null;
-  body=demo?template("rest"):camera.sample?.body;
+  demoCarry=carry;
+  demoStart=demo?(displayBody||template("rest")):null;
+  body=demo?demoStart:camera.sample?.body;
   el("lost").hidden=true;el("verdict").hidden=true;
   show("play");
   setText("round-label",round<0?"연습 벽":"라운드 "+(round+1)+" / "+course.length);
@@ -211,6 +268,7 @@ function playRound(carry=0) {
 function launch(isDemo,turn=0) {
   activeAudio();outcomes=[];lastStep=-1;round=-1;paused=false;returning=false;
   player=turn;
+  selectRacer([solo,first,second][turn].selected);
   if(turn!==2){firstResults=[];level=selectedLevel();course=[];fullCourse=false;}
   resetCharacter();
   if(isDemo){connection++;camera.stop();demo=true;selectCourse(movementRange()!=="upper");playRound();}
@@ -329,15 +387,19 @@ function acquire(now) {
     setupFailure(error);return null;
   }
 }
-function updateSetup(now) {
+function updateSetup(now,dt) {
   const oldFrame=camera.frameAt;
   const sample=acquire(now);
   if(!camera.active||setupIssue)return;
+  const measured=camera.sample?.body;
+  if(measured){
+    displayBody=easeBody(displayBody,measured,dt);
+    portrait(el("portrait"),winterProfile,displayBody);
+  }
   if(!sample){
     if(now-camera.frameAt>550){ready=0;legsReady=0;}
     return;
   }
-  if(sample.body)portrait(el("portrait"),winterProfile,sample.body);
   const mode=activeRange(),legsVisible=hasLegs(sample.body);
   const needFeet=returning?!!currentWall().legs:mode==="full";
   const issue=sample.issue||(sample.estimated?"양손이 보이게 서 주세요.":"")||
@@ -368,7 +430,8 @@ function updatePlay(now,dt) {
   let fresh=false,issue="";
   if(demo){
     const pose=round===2?"rest":wall.id;
-    body=blend(template("rest"),template(pose),Math.min(1,Math.max(0,(elapsed-gate.beat*.5)/(gate.beat*1.3))));
+    const progress=(elapsed-(round<0?gate.beat*.5:demoCarry))/(gate.beat*1.3);
+    body=blend(demoStart,template(pose),Math.min(1,Math.max(0,progress)));
     if(round===3)body=blend(body,template("rest"),Math.max(0,Math.min(1,(elapsed-length+.48)/.23)));
     fresh=true;
   }else{
@@ -434,7 +497,7 @@ function updatePlay(now,dt) {
 function frame(now) {
   const dt=Math.min(.18,Math.max(0,(now-previous)/1000));previous=now;
   if(!document.hidden){
-    if(view==="setup")updateSetup(now);
+    if(view==="setup")updateSetup(now,dt);
     else if(view==="play"&&!paused)updatePlay(now,dt);
   }
   requestAnimationFrame(frame);

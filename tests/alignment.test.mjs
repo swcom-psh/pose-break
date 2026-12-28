@@ -74,7 +74,7 @@ test("the winter character tracks both arms and shoulders without changing sleev
 test("every aperture leaves a visible strip of wall between the head and the distal sleeves",()=>{
   for(const wall of walls){
     const {arms,roll}=avatarJoints(winterProfile,template(wall.id));
-    const headX=15*Math.sin(roll),headY=-109-15*Math.cos(roll);
+    const headX=14*Math.sin(roll),headY=winterProfile.hipY-41.5-14*Math.cos(roll);
     for(const [,elbow,wrist] of arms){
       const dx=wrist[0]-elbow[0],dy=wrist[1]-elbow[1];
       const along=((headX-elbow[0])*dx+(headY-elbow[1])*dy)/(dx*dx+dy*dy);
