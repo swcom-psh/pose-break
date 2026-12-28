@@ -1,14 +1,13 @@
-"""Build the double-clickable game and its Windows distribution from the local assets."""
+"""Optional local build. Never overwrite the GitHub Pages entry point."""
 import base64
 import gzip
 import json
 import re
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "game"
-PORTABLE = ROOT / "index.html"
+PORTABLE = ROOT / "dist" / "index.html"
 
 
 def encoded(data):
@@ -70,15 +69,15 @@ def offline_assets():
 
 
 def build():
-    html = (GAME / "index.html").read_text(encoding="utf-8")
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
     def embed_image(match):
         image = encoded((GAME / "assets" / match[1]).read_bytes())
         return f'src="data:image/webp;base64,{image}"'
-    html = re.sub(r'src="assets/([\w-]+\.webp)"', embed_image, html)
+    html = re.sub(r'src="\./game/assets/([\w-]+\.webp)"', embed_image, html)
     css = (GAME / "style.css").read_text(encoding="utf-8")
     font = encoded((GAME / "assets/BlackHanSans-Regular.ttf").read_bytes())
     css = css.replace("assets/BlackHanSans-Regular.ttf", "data:font/ttf;base64," + font)
-    html = html.replace('<link rel="stylesheet" href="style.css">', "<style>" + css + "</style>")
+    html = html.replace('<link rel="stylesheet" href="./game/style.css">', "<style>" + css + "</style>")
     credits = "\n\n".join(path.read_text(encoding="utf-8") for path in (
         GAME / "vendor/CREDITS.txt", GAME / "vendor/LICENSE.txt", GAME / "assets/FONT-LICENSE.txt"))
     entry = """<script type="module">
@@ -90,19 +89,8 @@ def build():
     html, count = re.subn(r'<script type="module" id="game-entry">.*?</script>', lambda _: scripts, html, flags=re.S)
     if count != 1:
         raise ValueError("Missing game entry script")
+    PORTABLE.parent.mkdir(exist_ok=True)
     PORTABLE.write_text(html, encoding="utf-8")
-    archive = ROOT / "포즈 돌파 - 축제 배포본.zip"
-    staging = archive.with_suffix(".zip.new")
-    files = [PORTABLE, ROOT / ".nojekyll", ROOT / "포즈 돌파 시작.cmd", ROOT / "축제 부스 사용법.txt"]
-    files.extend(path for path in GAME.rglob("*") if path.is_file())
-    files.extend([ROOT / "support/serve.ps1", Path(__file__).resolve()])
-    with ZipFile(staging, "w", ZIP_DEFLATED, compresslevel=6) as package:
-        for path in files:
-            package.write(path, path.relative_to(ROOT))
-    with ZipFile(staging) as package:
-        if package.testzip():
-            raise ValueError("Damaged archive")
-    staging.replace(archive)
 
 
 if __name__ == "__main__":

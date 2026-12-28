@@ -186,3 +186,20 @@ for(const wall of walls.filter(w=>w.legs)){
     }
   });
 }
+
+test("repeated low confidence wrists cannot sustain a pose or renew prediction",()=>{
+  const tracker=new JointTracker(),marks=landmarks("goal"),hold=new PoseHold();
+  tracker.read(marks,640,360,0);
+  marks[15].visibility=.38;
+  for(let t=40;t<=760;t+=40){
+    const read=tracker.read(marks,640,360,t);
+    hold.update(!!read.body&&!read.estimated&&judge(read.body,"goal").ok,t);
+    if(t<200)assert.ok(read.estimated);
+    if(t>=240)assert.ok(read.issue);
+  }
+  assert.equal(hold.grade(800),"miss");
+  marks[15].visibility=1;
+  const recovered=tracker.read(marks,640,360,820);
+  assert.equal(recovered.estimated,false);
+  assert.equal(judge(recovered.body,"goal").ok,true);
+});

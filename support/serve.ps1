@@ -26,10 +26,10 @@ public static class ArcadeServer {
         foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) {
             if (types.ContainsKey(Path.GetExtension(file))) {
                 string relative = file.Substring(folder.Length).Replace(Path.DirectorySeparatorChar, '/');
-                files[relative] = file;
+                files["/game" + relative] = file;
             }
         }
-        files["/"] = files["/index.html"];
+        files["/"] = files["/index.html"] = Path.Combine(Path.GetDirectoryName(folder), "index.html");
         listener = new TcpListener(IPAddress.Loopback, port);
         listener.Start();
     }

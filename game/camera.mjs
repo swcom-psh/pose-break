@@ -6,10 +6,10 @@ function loadAssets(){
     const embedded=globalThis.poseBreakOffline;
     const wasm=embedded
       ? await embedded.wasm(await FilesetResolver.isSimdSupported())
-      : await FilesetResolver.forVisionTasks("./vendor/wasm");
+      : await FilesetResolver.forVisionTasks(new URL("./vendor/wasm",import.meta.url).href);
     const base=embedded
       ? {modelAssetBuffer:await embedded.model()}
-      : {modelAssetPath:"./assets/pose_landmarker_lite.task"};
+      : {modelAssetPath:new URL("./assets/pose_landmarker_lite.task",import.meta.url).href};
     return {PoseLandmarker,wasm,base};
   })().catch(error=>{assetsPromise=null;throw error;});
   return assetsPromise;
@@ -47,14 +47,14 @@ export class Camera {
     this.token++;
     if(this.stream) for(const track of this.stream.getTracks()) track.stop();
     this.stream=null;this.video.srcObject=null;this.active=false;
-    this.lastTime=-1;this.frameAt=-Infinity;this.lastAttempt=-Infinity;
+    this.stalledAt=null;this.lastTime=-1;this.frameAt=-Infinity;this.lastAttempt=-Infinity;
     this.anchor=null;this.locked=false;this.marks=null;
     this.tracker.reset();this.recovering=false;this.modelError=null;
     this.sample={issue:"화면 가운데에서 카메라를 봐 주세요"};
   }
   async open(id) {
     this.stop();const token=this.token;
-    if(!navigator.mediaDevices?.getUserMedia) throw new Error("로컬 실행 파일로 게임을 열어 주세요.");
+    if(!navigator.mediaDevices?.getUserMedia) throw new Error("카메라를 사용할 수 없어요. Chrome이나 Edge에서 게임의 HTTPS 주소를 열어 주세요.");
     const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
       width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:30},
       ...(id?{deviceId:{exact:id}}:{facingMode:"user"})}});
@@ -62,6 +62,7 @@ export class Camera {
     this.stream=stream;this.video.srcObject=stream;
     try {
       await this.video.play();
+      if(token!==this.token)return false;
       const {model,delegate}=await loadModel();
       if(token!==this.token)return false;
       this.model=model;this.delegate=delegate;this.active=true;
@@ -72,7 +73,13 @@ export class Camera {
     if(this.modelError)throw this.modelError;
     if(!this.active||this.recovering)return;
     if(this.stream.getVideoTracks()[0]?.readyState==="ended") throw new Error("카메라 연결이 끊겼어요. 웹캠을 확인하고 다시 연결해 주세요.");
-    if(this.video.readyState<2||this.video.currentTime===this.lastTime||now-this.lastAttempt<32)return;
+    if(this.video.readyState<2||this.video.currentTime===this.lastTime){
+      this.stalledAt??=now;
+      if(now-this.stalledAt>=5000)throw new Error("카메라 영상이 멈췄어요. 웹캠을 확인하고 ‘다시 연결’을 눌러 주세요.");
+      return;
+    }
+    this.stalledAt=null;
+    if(now-this.lastAttempt<32)return;
     this.lastTime=this.video.currentTime;this.lastAttempt=now;
     const consume=result=>{
       const selected=pickPlayer(result.landmarks,this.anchor,this.locked);
@@ -108,5 +115,5 @@ export function errorMessage(error) {
     NotReadableError:"카메라를 사용 중인 다른 앱을 닫고 다시 연결해 주세요.",
     OverconstrainedError:"선택한 웹캠을 찾을 수 없어요. 연결을 확인해 주세요."
   };
-  return messages[error.name] || (error.message?.match(/[가-힣]/) ? error.message : "인식 모델을 열지 못했어요. 게임 폴더 전체를 압축 해제했는지 확인해 주세요.");
+  return messages[error.name] || (error.message?.match(/[가-힣]/) ? error.message : "동작 인식에 필요한 파일을 열지 못했어요. 인터넷 연결을 확인하고 ‘다시 연결’을 눌러 주세요.");
 }

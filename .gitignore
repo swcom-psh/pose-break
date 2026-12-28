@@ -3,3 +3,7 @@
 /바다 무대 목업 미리보기.webp
 /촬영 캐릭터 동작 미리보기.webp
 /웹캠 플레이 미리보기.png
+
+# Local exports stay off GitHub Pages.
+/dist/
+/포즈 돌파 - 축제 배포본.zip

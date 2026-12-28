@@ -275,12 +275,13 @@ export class JointTracker{
     for(const i of [0,2,5,7,8,11,12,13,14,15,16,19,20,23,24,25,26,27,28]){
       const p=marks[i],last=this.history[i],age=last?now-last.time:Infinity;
       const travel=p&&last?Math.hypot(p.x-last.x,(p.y-last.y)*height/width)/span:Infinity;
-      const inFrame=p&&p.x>.005&&p.x<.995&&p.y>.005&&p.y<.995;
-      if((visible(p)&&(i<23||(p.visibility??1)>=.60))||(i<23&&inFrame&&age<=160&&p.visibility>=.35&&travel<.22)){
+      // Only a measured joint can renew history. A sequence of weak readings
+      // must expire even if each one is close to the last measured point.
+      if(visible(p)&&(i<23||(p.visibility??1)>=.60)){
         const tau=travel>.16?0:50*(1-travel/.16);
         const a=age>240||tau<=0?1:1-Math.exp(-age/Math.max(1,tau));
         const x=last?last.x+(p.x-last.x)*a:p.x,y=last?last.y+(p.y-last.y)*a:p.y;
-        this.history[i]={x,y,time:now};filtered[i]={...p,x,y,visibility:Math.max(.48,p.visibility??1)};
+        this.history[i]={x,y,time:now};filtered[i]={...p,x,y};
       }else if(i>=13&&i<=16&&age<205){
         filtered[i]={x:last.x,y:last.y,visibility:.48};estimated=true;
       }

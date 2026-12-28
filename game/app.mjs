@@ -198,14 +198,14 @@ async function updateDevices(token) {
 }
 async function setup(id="") {
   const token=++connection;
-  ready=0;legsReady=0;setupIssue="";demo=false;audio.stop();show("setup");
+  ready=0;legsReady=0;setupIssue="";demo=false;displayBody=null;audio.stop();show("setup");
   portrait(el("portrait"),winterProfile);
   el("setup-cam").classList.remove("camera-ready");
   setText("ready-player",player?player+"P 준비 · "+level.name:"경기 준비");
   setText("setup-title",player===2?"2P 차례예요":"카메라 맞추기");
   el("retry").hidden=true;el("device-label").hidden=true;
   setText("ready-status","카메라 준비 중…");
-  setText("ready-help","카메라 사용을 허용해 주세요. 가운데 선 한 사람의 동작을 읽습니다.");
+  setText("ready-help","카메라 사용을 허용해 주세요. 처음에는 동작 인식 파일을 불러오는 데 시간이 걸려요.");
   try {
     let opened;
     try {opened=await camera.open(id);}
